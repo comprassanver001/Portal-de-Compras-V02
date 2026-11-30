@@ -266,6 +266,15 @@ select{padding:7px 10px;border:1.5px solid #c9d4f0;border-radius:7px;font-size:1
       </table></div>
       <div id="res-empty" style="display:none;text-align:center;padding:24px;color:#6b7a99">Sin datos</div>
     </div>
+    <div class="card" style="margin-top:16px">
+      <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:6px">
+        <h2 id="rk-tit" style="margin:0">Ranking de faltantes</h2>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-left:auto" id="rk-seg"></div>
+      </div>
+      <p id="rk-sub" style="margin:0 0 8px;font-size:12px;color:#6b7a99"></p>
+      <div id="rk-box" style="position:relative;height:320px"><canvas id="rk-ch"></canvas></div>
+      <div id="rk-vacio" style="display:none;text-align:center;padding:24px;color:#2e7d32;font-weight:600">✓ Ningún comprador con faltantes en esta clasificación</div>
+    </div>
   </div>
     <div id="cn-sob" style="display:none">
       <div class="fbox" style="display:flex;gap:14px;flex-wrap:wrap;align-items:flex-end;margin-bottom:16px;position:sticky;top:0;z-index:50;background:#fff;padding:12px;border-radius:10px;box-shadow:0 2px 8px rgba(0,0,0,.06);border:1px solid #eef1f7">
@@ -1635,6 +1644,31 @@ function renderRes(){
   document.getElementById('res-empty').style.display=cnt===0&&sC!=='__A__'?'block':'none';
   document.getElementById('r-cnt').innerHTML=cnt>0?`<span style="background:#e8f0fe;color:#1e3a5f;border-radius:6px;padding:4px 10px;font-weight:700">${cnt} filas</span>`:'';
   syncResHead();
+  try{renderRanking(calc,CDATA);}catch(e){console.warn('ranking',e);}
+}
+// Ranking de compradores por número de claves en faltante (mes del análisis, mismos filtros de mes y ABC que la tabla del bono).
+// Filtro propio: Total de faltantes o una clasificación.
+let RK_CL='ALTA ROTACIÓN';
+const RK_OPC=[['TOTAL','Total'],['SAGRADOS','Sagrados'],['ALTA ROTACIÓN','Alta Rotación'],['MEDIA ROTACIÓN','Media Rotación'],['LENTA ROTACIÓN','Lenta Rotación']];
+const RK_COL=['#3d6b40','#b8860b','#a04040','#2e5f8a','#5b5b9a','#c0582a','#7b4fa0','#2e7f8a','#8a5a2e','#2e5f8a','#6b8e23','#8b3a62','#4a6fa5','#9a7b2e'];
+function rkSel(cl){RK_CL=cl;renderRes();}
+function renderRanking(calc,CDATA){
+  const seg=document.getElementById('rk-seg');if(!seg)return;
+  seg.innerHTML=RK_OPC.map(([k,l])=>'<button onclick="rkSel(\''+k+'\')" style="font-size:12px;padding:6px 12px;border-radius:16px;cursor:pointer;border:1.5px solid '+(k===RK_CL?'#1e3a5f;background:#1e3a5f;color:#fff':'#c9d4f0;background:#fff;color:#1e3a5f')+'">'+(k==='TOTAL'?'🔴 ':'<span class="dot" style="background:'+CLC[k]+'"></span>')+l+'</button>').join('');
+  const lbl=(RK_OPC.find(o=>o[0]===RK_CL)||[,''])[1];
+  document.getElementById('rk-tit').textContent='Ranking '+(RK_CL==='TOTAL'?'total de faltantes':lbl);
+  const filas=(G.compradores||[]).map(c=>({c,n:((CDATA[c]||{})[RK_CL]||{}).f2||0,sk:((CDATA[c]||{})[RK_CL]||{}).skus||0})).filter(x=>x.n>0).sort((a,b)=>b.n-a.n||a.c.localeCompare(b.c));
+  const sin=(G.compradores||[]).filter(c=>((CDATA[c]||{})[RK_CL]||{}).skus>0).length-filas.length;
+  document.getElementById('rk-sub').textContent='Claves en faltante por comprador · '+(calc&&calc.mSel?mesLbl(calc.mSel):'')+(calc&&calc.cierre?' (al '+calc.cierre.split('-').reverse().join('/')+')':'')+' · sin PRODUCCION'+(sin>0?' · '+sin+' comprador(es) sin faltantes no aparecen':'')+' · clic en una barra para ver sus claves';
+  const vacio=!filas.length;document.getElementById('rk-vacio').style.display=vacio?'':'none';document.getElementById('rk-box').style.display=vacio?'none':'';
+  if(vacio){if(CH['rk-ch']){CH['rk-ch'].destroy();delete CH['rk-ch'];}return;}
+  document.getElementById('rk-box').style.height=Math.max(160,filas.length*34+50)+'px';
+  const col=filas.map((x,i)=>RK_COL[i%RK_COL.length]);
+  const opts={responsive:true,maintainAspectRatio:false,indexAxis:'y',layout:{padding:{right:40}},
+    plugins:{legend:{display:false},tooltip:{callbacks:{label:t=>{const x=filas[t.dataIndex];return ' '+x.n+' clave(s) en faltante de '+x.sk+' ('+(x.sk?(x.n/x.sk*100).toFixed(2):0)+'%)';}}}},
+    scales:{x:{beginAtZero:true,ticks:{precision:0,color:'#6b7a99'},grid:{color:'#eef1f6'}},y:{ticks:{color:'#4a5568',font:{size:12}},grid:{display:false}}},
+    onClick:(e,el)=>{if(!el.length)return;const x=filas[el[0].index];const k=x.c+'||'+RK_CL;const b=document.getElementById('xb-'+k);if(b){b.scrollIntoView({behavior:'smooth',block:'center'});b.click();}}};
+  mCL('rk-ch','bar',{labels:filas.map(x=>S2N(x.c)),datasets:[{data:filas.map(x=>x.n),_barLabels:filas.map(x=>x.n),backgroundColor:col,borderRadius:6,barThickness:22}]},opts);
 }
 // Ajusta el top del encabezado sticky según la altura real de la barra de filtros
 function syncResHead(){
