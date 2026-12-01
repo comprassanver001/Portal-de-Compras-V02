@@ -7,7 +7,7 @@
 <title>Planeación · Carga de datos</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
-<script src="plan_logica.js?v=20261127a" charset="utf-8"></script>
+<script src="plan_logica.js?v=20261201a" charset="utf-8"></script>
 <style>
 :root{--navy:#1e3a5f;--navy2:#1c4587;--bg:#f5f6fa;--sf:#fff;--brd:#e2e6ed;--tx:#1a2035;--tx2:#6b7a99;--ok:#2e7d32;--okbg:#e6f2e8;--warn:#b8860b;--warnbg:#fdf3d8;--err:#c0392b;--errbg:#fdeaea}
 *{box-sizing:border-box;margin:0;padding:0}
@@ -312,6 +312,8 @@ async function run(tipo){
 async function cargaVentas(log){
   const wb=await leerLibro('f-ventas',['VENTAS_SANVER','VENTAS_MF'],log);
   const r=P.ventas(wb);r.avisos.forEach(a=>log.msg('⚠️ '+a,'w'));
+  // factores de la venta MF (hoja CONVERSIONES): se usan en la regla de llenado de tiendas
+  const cv=P.convMF(wb);if(cv){const{error}=await sb.from('plan_config').upsert({id:'conv_mf',valor:cv,actualizado_en:new Date().toISOString()},{onConflict:'id'});log.msg(error?'⚠️ Conversiones MF: '+error.message:'⚙️ Conversiones MF: '+fmt(Object.keys(cv).length)+' claves con factor','w');}
   for(const emp of Object.keys(r.empresas)){
     const e=r.empresas[emp];
     if(!e.meses.length){log.msg('⚠️ '+emp+': no encontré columnas de mes.','w');continue;}
@@ -409,8 +411,9 @@ async function contexto(log){
     todo(()=>sb.from('plan_inventario_mf').select('clave,existencia,fecha_corte').order('clave')),
     todo(()=>sb.from('plan_empaques').select('*').order('clave')),
     todo(()=>sb.from('claves_restringidas').select('clave,comprador,activa,autorizado_en').eq('activa',true).order('clave'))]);
-  const ctx={ventas:{SANVER:new Map(),MF:new Map()},ed:new Map(),agot:new Set(),invMF:new Map(),emp:new Map(),ultimo:{SANVER:null,MF:null},primero:{SANVER:null,MF:null}};
-  ven.forEach(r=>{const k=Number(r.clave);ctx.ventas[r.empresa].set(k,r.meses||{});Object.keys(r.meses||{}).forEach(m=>{if(!ctx.ultimo[r.empresa]||m>ctx.ultimo[r.empresa])ctx.ultimo[r.empresa]=m;if(!ctx.primero[r.empresa]||m<ctx.primero[r.empresa])ctx.primero[r.empresa]=m;});});
+  const ctx={ventas:{SANVER:new Map(),MF:new Map(),MAYOREO:new Map()},ed:new Map(),agot:new Set(),invMF:new Map(),emp:new Map(),ultimo:{SANVER:null,MF:null,MAYOREO:null},primero:{SANVER:null,MF:null,MAYOREO:null}};
+  try{const{data}=await sb.from('plan_config').select('valor').eq('id','conv_mf').maybeSingle();ctx.convMF=(data&&data.valor)||{};}catch(e){ctx.convMF={};}
+  ven.forEach(r=>{if(!ctx.ventas[r.empresa])return;const k=Number(r.clave);ctx.ventas[r.empresa].set(k,r.meses||{});Object.keys(r.meses||{}).forEach(m=>{if(!ctx.ultimo[r.empresa]||m>ctx.ultimo[r.empresa])ctx.ultimo[r.empresa]=m;if(!ctx.primero[r.empresa]||m<ctx.primero[r.empresa])ctx.primero[r.empresa]=m;});});
   ed.forEach(r=>{const k=Number(r.clave);if(!ctx.ed.has(k))ctx.ed.set(k,{});ctx.ed.get(k)[String(r.mes).slice(0,7)]=Number(r.cantidad);});
   ag.forEach(r=>ctx.agot.add(r.empresa+'|'+Number(r.clave)+'|'+String(r.mes).slice(0,7)));
   mf.forEach(r=>ctx.invMF.set(Number(r.clave),Number(r.existencia)));

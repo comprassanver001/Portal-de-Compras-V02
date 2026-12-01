@@ -39,9 +39,9 @@ P.hoja=(wb,nombres)=>{for(const n of nombres){const k=wb.SheetNames.find(s=>P.no
 // 1. Ventas: {empresas:{SANVER:{meses,rows},MF:{…}}, avisos}
 P.ventas=wb=>{
   const out={empresas:{},avisos:[]};
-  for(const [emp,hoja] of [['SANVER','VENTAS_SANVER'],['MF','VENTAS_MF']]){
+  for(const [emp,hoja] of [['SANVER','VENTAS_SANVER'],['MF','VENTAS_MF'],['MAYOREO','VENTAS_MAYOREO']]){
     const ws=P.hoja(wb,[hoja]);
-    if(!ws){out.avisos.push('No se encontró la hoja '+hoja+'.');continue;}
+    if(!ws){out.avisos.push('No se encontró la hoja '+hoja+(emp==='MAYOREO'?' (sin ella no se detecta el llenado de tiendas)':'')+'.');continue;}
     const aoa=P.aoa(ws);
     const h=aoa[0]||[];
     if(P.norm(h[0])!=='CLAVE')out.avisos.push(hoja+': la columna A debería llamarse Clave.');
@@ -85,6 +85,9 @@ P.mergeVentas=(empresa,existentes,arch)=>{
   return out;
 };
 
+// 1b. Conversiones de la venta MF (hoja CONVERSIONES de la plantilla): {clave: factor} de las claves cuya venta MF viene multiplicada por el factor
+P.convMF=wb=>{const ws=P.hoja(wb,['CONVERSIONES']);if(!ws)return null;const aoa=P.aoa(ws),h=(aoa[0]||[]).map(P.norm);const ic=h.indexOf('CLAVE'),ir=h.indexOf('RESULTADO'),ifa=h.findIndex(x=>x.indexOf('FACTOR')===0);
+  if(ic<0||ir<0||ifa<0)return null;const o={};for(let i=1;i<aoa.length;i++){const r=aoa[i],k=P.clave(r[ic]),f=P.num(r[ifa]);if(k&&f>0&&f!==1&&P.norm(r[ir]).indexOf('CONVERTIDA')===0)o[k]=Math.max(f,o[k]||0);}return o;};
 // 2. Existencias MF: {fecha, rows:[{clave,existencia}], sucursales, negativas}
 P.existMF=wb=>{
   let ws=P.hoja(wb,['Existencias'])||wb.Sheets[wb.SheetNames[0]];
@@ -236,6 +239,26 @@ P.R={ED_DESDE:'2024-01',ED_HASTA:'2099-12',ANIO_LIMPIO:'2026-01',DIAS_AGOTADO:16
 // Entre 1.2 y 1.4 conserva el estatus del día anterior (evita que brinque de riesgo a óptimo y regrese por unas piezas).
 // Sobre inventario: más de Objetivo × 1.4 (sin cambio). Los meses de inventario NO cuentan el BO.
 P.R.FACT_ENTRA_RIESGO=1.2;
+// Llenado de tiendas (dic-2026, caso 59590): si el CEDI mandó a las tiendas MF mucho más de lo que venden y esa mercancía sigue parada
+// (MF arriba de su número base y con más de LLENADO_MESES_MF meses de venta), lo que salió del CEDI fue inventario para tiendas, no consumo.
+// En esas claves la demanda se calcula con lo que se vende al cliente (mayoreo + venta de las tiendas) y a la propuesta se le resta
+// lo que las tiendas tienen arriba de su número base. Requiere la hoja VENTAS_MAYOREO en la plantilla de ventas.
+P.R.LLENADO=1;P.R.LLENADO_MESES_MF=6;P.R.LLENADO_MIN=20;P.R.LLENADO_PARADO=0.5;P.R.MF_MESES_MALOS=['2026-03','2026-08'];
+// sv = serie SANVER {mes: venta} ya sin ED; my/mf = {mes: venta}; conv = factor de la venta MF (o 1); inv = existencia MF; mb = número base; ref = mes en curso
+P.llenado=(sv,my,mf,conv,inv,mb,ref,mfIni)=>{
+  if(!P.R.LLENADO||!my||!mf||inv==null||mb==null||!(inv>mb))return null;
+  const f=conv>0?conv:1,ms=[];for(let i=12;i>=1;i--)ms.push(P.ym(ref,-i));
+  let s=0,y=0,m=0,n=0;ms.forEach(k=>{const a=Math.max(0,Number(sv[k])||0);s+=a;y+=Math.min(Math.max(0,Number(my[k])||0),a);const b=Math.max(0,Number(mf[k])||0)/f;m+=b;if(b>0)n++;});
+  const dist=s-y,mas=dist-m;
+  if(!(n>=3&&inv>P.R.LLENADO_MESES_MF*m/12&&mas>=P.R.LLENADO_MIN&&inv>=P.R.LLENADO_PARADO*mas))return null;
+  // desde que hay venta de tiendas en la base (mfIni, el mismo para todas las claves): antes de eso se queda la venta SANVER
+  const ini=mfIni||Object.keys(mf).sort()[0];const out={},malos=[];
+  Object.keys(sv).forEach(k=>{if(k>=ini&&k<ref)out[k]=0;});
+  Object.keys(sv).forEach(k=>{if(!ini||k<ini)out[k]=sv[k];});
+  Object.keys(mf).concat(Object.keys(my)).forEach(k=>{if(!ini||k<ini||k>=ref)return;out[k]=Math.max(0,Number(my[k])||0)+Math.max(0,Number(mf[k])||0)/f;});
+  P.R.MF_MESES_MALOS.forEach(k=>{if(k>=ini&&k<ref)malos.push(k);});
+  return{s:out,malos,desde:ini,dist12:Math.round(dist),mf12:Math.round(m),my12:Math.round(y),inv:Math.round(inv),mb:Math.round(mb),sobra:Math.max(0,Math.floor(inv-mb))};
+};
 P.ym=(ym,k)=>{let[y,m]=ym.split('-').map(Number);m+=k;while(m>12){m-=12;y++;}while(m<1){m+=12;y--;}return y+'-'+P.pad(m);};
 // Serie de ventas de una clave ya limpia de entregas directas (solo 2025, nunca negativa)
 P.serie=(meses,ed)=>{
@@ -407,7 +430,7 @@ P.aplicarSust=(ctx,rows)=>{
   M0.forEach((l,v)=>{const ok=[];l.forEach(x=>{const cv=P.sustConv(ctx.ventas.SANVER.get(v),ctx.ventas.SANVER.get(x.o),x.cv);if(cv==null)ctx.sustOmit.push([v,x.o]);else ok.push({...x,f:x.f*cv,cv});});if(ok.length)M.set(v,ok);});
   ctx.sust=M;let n=0;
   M.forEach((lst,v)=>{n++;
-    ['SANVER','MF'].forEach(emp=>{const V=ctx.ventas[emp];if(!V)return;const og=lst.map(x=>({o:x.o,f:x.f,meses:V.get(x.o)})).filter(x=>x.meses);
+    ['SANVER','MF','MAYOREO'].forEach(emp=>{const V=ctx.ventas[emp];if(!V)return;const og=lst.map(x=>({o:x.o,f:x.f,meses:V.get(x.o)})).filter(x=>x.meses);
       if(og.length)V.set(v,P.mezclarSust(V.get(v),og).meses);});
     if(ctx.ed){const og=lst.map(x=>({o:x.o,f:x.f,meses:ctx.ed.get(x.o)})).filter(x=>x.meses);if(og.length)ctx.ed.set(v,P.mezclarSust(ctx.ed.get(v),og).meses);}
   });
@@ -437,7 +460,10 @@ P.calcularDia=(fecha,filas,ctx)=>{
     const cut=x=>{const o={};Object.keys(x||{}).forEach(m=>{if(m<ref)o[m]=x[m];});return o;};
     const uS=ctx.ultimo.SANVER&&ctx.ultimo.SANVER>=ref?P.ym(ref,-1):ctx.ultimo.SANVER,uM=ctx.ultimo.MF&&ctx.ultimo.MF>=ref?P.ym(ref,-1):ctx.ultimo.MF;
     const sv=P.serie(cut(ctx.ventas.SANVER.get(k)),ctx.ed.get(k));
-    const ap=P.antPron(sv.s,ref,N,m=>ctx.agot.has('SANVER|'+k+'|'+m),uS,ctx.primero&&ctx.primero.SANVER);
+    // Llenado de tiendas: la demanda sale de lo que se vende al cliente (mayoreo + tiendas) y se resta lo que las tiendas tienen de más
+    const ll=ctx.ventas.MAYOREO&&ctx.ventas.MAYOREO.size&&!P.esProd(d)?P.llenado(sv.s,ctx.ventas.MAYOREO.get(k)||{},cut(ctx.ventas.MF.get(k)),ctx.convMF&&ctx.convMF[k],ctx.invMF.has(k)?ctx.invMF.get(k):null,ctx.mfBase&&ctx.mfBase.has(k)?ctx.mfBase.get(k):null,ref,ctx.primero&&ctx.primero.MF):null;
+    if(ll)sv.s=ll.s;
+    const ap=P.antPron(sv.s,ref,N,m=>ctx.agot.has('SANVER|'+k+'|'+m)||(ll&&ll.malos.includes(m)),uS,ctx.primero&&ctx.primero.SANVER);
     // Demanda del portal = base recomendada (oct-2026): pronóstico si es temporada, si no antecedente; intermitente = promedio 12 meses
     const Dprom=ap.I!=null?ap.I:(ap.A!=null&&ap.P!=null?(ap.A+ap.P)/2:(ap.A??ap.P??0));
     // Temporada (oct-2026): el pronóstico se compara contra el antecedente DEL AÑO PASADO (mismo N, meses previos), no contra el de hoy,
@@ -465,10 +491,11 @@ P.calcularDia=(fecha,filas,ctx)=>{
     const nr=P.nivelRiesgo(d.ex,D,lt,se?'':est,fecha,pv.xh);
     // BO del CEDI: se quita la parte que es de OCs de entrega directa a sucursal (no llega al CEDI)
     const fr=ctx.boFrac&&ctx.boFrac.has(k)?ctx.boFrac.get(k):1;const bo=Math.max(0,Math.round((d.bo*fr-(rg?rg.qBo:0))*10000)/10000);
-    const sug=X=>X==null||P.R.SIN_SUG_ROT.includes(d.rot)?null:Math.max(0,P.ceil3(X*(lt+pm)-(d.ex+bo)));
+    const llS=ll?ll.sobra:0;
+    const sug=X=>X==null||P.R.SIN_SUG_ROT.includes(d.rot)?null:Math.max(0,P.ceil3(X*(lt+pm)-(d.ex+bo)-llS));
     const s=sug(D);const e=P.empaque(s,ctx.emp.get(k),d.unidad);
     // Propuesta SIN restar el BO (vista «Sin BO», la de default en el portal)
-    const s0=D==null||P.R.SIN_SUG_ROT.includes(d.rot)?null:Math.max(0,P.ceil3(D*(lt+pm)-d.ex));const e0=bo>0?P.empaque(s0,ctx.emp.get(k),d.unidad):e;
+    const s0=D==null||P.R.SIN_SUG_ROT.includes(d.rot)?null:Math.max(0,P.ceil3(D*(lt+pm)-d.ex-llS));const e0=bo>0?P.empaque(s0,ctx.emp.get(k),d.unidad):e;
     // MF
     const smf=P.serie(cut(ctx.ventas.MF.get(k)),null);
     const apm=P.antPron(smf.s,ref,N,m=>ctx.agot.has('MF|'+k+'|'+m),uM,ctx.primero&&ctx.primero.MF);
@@ -479,13 +506,13 @@ P.calcularDia=(fecha,filas,ctx)=>{
     // Se marca revisar con gerencia (devolución estratégica) si MF tiene más de MF_MESES_REV meses y existencia arriba de su base.
     const mb=ctx.mfBase&&ctx.mfBase.has(k)?ctx.mfBase.get(k):null;
     const r1=x=>x==null?null:Math.round(x*10)/10;
-    const notas=[...(sv.ed.length?['ED restada '+sv.ed.join(',')]:[]),...ap.notas,...(ap.I!=null?['venta intermitente: demanda = promedio 12 meses']:ap.P==null&&ap.A!=null?['sin pronóstico válido: demanda = antecedente']:ap.A==null&&ap.P!=null?['sin antecedente válido: demanda = pronóstico']:[]),...(e.nota?[e.nota]:[]),...(!hv0&&!(D>0)&&d.ex>0?['nunca se ha vendido'+(pexOk?'; con existencia desde '+pexOk+' ('+dsx+' días)':'; primera vez con existencia')]:[]),...(ctx.prodCons&&ctx.prodCons.has(k)?['incluye consumo de producción de '+ctx.prodCons.get(k).map(x=>x[0]).join(', ')]:[]),...(su?['incluye historial de '+su.map(x=>x.o+(x.cv&&x.cv!==1?' ×'+x.cv:'')+(x.f/(x.cv||1)<1?' ('+Math.round(x.f/(x.cv||1)*100)+'%)':'')).join(', ')]:[]),...(ctx.sustOmit&&ctx.sustOmit.some(z=>z[0]===k)?['NO suma la venta de '+ctx.sustOmit.filter(z=>z[0]===k).map(z=>z[1]).join(', ')+': su venta es de otra escala (unidad distinta); captura el factor de conversión en el archivo de sustituciones']:[]),...(rg?['incluye '+rg.q+' en resguardo con '+rg.det.map(x=>x[0]).join(', ')+(rg.qBo?' ('+rg.qBo+' descontado del BO)':'')]:[])];
+    const notas=[...(ll?['llenado de tiendas: en 12 meses se mandaron '+ll.dist12+' a tiendas y vendieron '+ll.mf12+' (mayoreo '+ll.my12+'); MF tiene '+ll.inv+' con base '+ll.mb+'. Demanda con lo que se vende al cliente (mayoreo + venta de las tiendas); propuesta − '+ll.sobra+' que las tiendas tienen arriba de su número base']:[]),...(sv.ed.length?['ED restada '+sv.ed.join(',')]:[]),...ap.notas,...(ap.I!=null?['venta intermitente: demanda = promedio 12 meses']:ap.P==null&&ap.A!=null?['sin pronóstico válido: demanda = antecedente']:ap.A==null&&ap.P!=null?['sin antecedente válido: demanda = pronóstico']:[]),...(e.nota?[e.nota]:[]),...(!hv0&&!(D>0)&&d.ex>0?['nunca se ha vendido'+(pexOk?'; con existencia desde '+pexOk+' ('+dsx+' días)':'; primera vez con existencia')]:[]),...(ctx.prodCons&&ctx.prodCons.has(k)?['incluye consumo de producción de '+ctx.prodCons.get(k).map(x=>x[0]).join(', ')]:[]),...(su?['incluye historial de '+su.map(x=>x.o+(x.cv&&x.cv!==1?' ×'+x.cv:'')+(x.f/(x.cv||1)<1?' ('+Math.round(x.f/(x.cv||1)*100)+'%)':'')).join(', ')]:[]),...(ctx.sustOmit&&ctx.sustOmit.some(z=>z[0]===k)?['NO suma la venta de '+ctx.sustOmit.filter(z=>z[0]===k).map(z=>z[1]).join(', ')+': su venta es de otra escala (unidad distinta); captura el factor de conversión en el archivo de sustituciones']:[]),...(rg?['incluye '+rg.q+' en resguardo con '+rg.det.map(x=>x[0]).join(', ')+(rg.qBo?' ('+rg.qBo+' descontado del BO)':'')]:[])];
     const eX=(X,pr)=>X==null?null:P.estatus(d.rot,d.ex,X,lt,pm,pr,hv);
     out.push({c:k,n:d.nombre,m:d.marca||'',abc:d.abc||'',comp:d.comprador,rot:d.rot,g:d.grupo,u:d.unidad,lt,pm,N,ex:d.ex,exC:d0.ex,rs:rg?rg.q:0,rsBo:rg?rg.qBo:0,rsD:rg?rg.det:null,bo,boT:d.bo,eA:eX(ap.A,pv.eA),eP:eX(ap.P,pv.eP),
       A:r1(ap.A),P:r1(ap.P),D:Math.round(D*10000)/10000,Dp:r1(Dprom),bD:irr?'IRREGULAR 12 MESES':br.b==='INTER'?'INTERMITENTE 12 MESES':br.b==='ANT'?'ANTECEDENTE':br.b==='PRON'?'PRONÓSTICO':'SIN VENTAS',pr:P.esProd(d)?1:0,bp:ctx.bom&&ctx.bom.get(k)||null,bDx:irr?'venta irregular: '+(irr.b==='ANT'?'el antecedente':irr.b==='PRON'?'el pronóstico':'la base')+' ('+(Math.round((irr.c||0)*10)/10)+') se aleja más de '+P.R.IRREG+' veces del promedio de 12 meses ('+(Math.round(ap.W*10)/10)+'), se usa el promedio':br.por,hv:hv?1:0,pex:pexOk,su:su?su.map(x=>[x.o,x.f]):null,mi:D>0?Math.round(d.ex/D*100)/100:null,miB:D>0?Math.round((d.ex+bo)/D*100)/100:null,est,estX:d.estX,
       sA:sug(ap.A),sP:sug(ap.P),s,sE:e.ok?e.q:null,eT:e.ok?e.tipo:null,s0,sE0:e0.ok?e0.q:null,
       mfA:r1(apm.A),mfP:r1(apm.P),mfD:r1(Dm),mfI:inv,mfM:mm==null?null:Math.round(mm*100)/100,
-      ...P.mfRegla(inv,Dm,pm,mb),nA:ap.nA,nP:ap.nP,pE:pv.est??null,pD:pv.eD??null,pDx:pv.eDx?1:0,eD:ra.eD,eDx:ra.eDx?1:0,nv:nr.nv,...(se?{se:1}:{}),...(pv.nv!==undefined?{pNv:pv.nv}:{}),dA:nr.dA,fAg:nr.fAg,rd:nr.rd,vr:nr.vr,...(nr.xh&&!P.esProd(d)?{xh:nr.xh}:{}),nt:notas.join(' · ')});
+      ...P.mfRegla(inv,Dm,pm,mb),...(ll?{ll:{d:ll.dist12,v:ll.mf12,y:ll.my12,i:ll.inv,b:ll.mb,s:ll.sobra,de:ll.desde}}:{}),nA:ap.nA,nP:ap.nP,pE:pv.est??null,pD:pv.eD??null,pDx:pv.eDx?1:0,eD:ra.eD,eDx:ra.eDx?1:0,nv:nr.nv,...(se?{se:1}:{}),...(pv.nv!==undefined?{pNv:pv.nv}:{}),dA:nr.dA,fAg:nr.fAg,rd:nr.rd,vr:nr.vr,...(nr.xh&&!P.esProd(d)?{xh:nr.xh}:{}),nt:notas.join(' · ')});
   });
   return out;
 };
