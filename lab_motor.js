@@ -47,6 +47,10 @@ L.PARAM={
   RED_ACTIVA:1,       // 1 = ajustar «pedir hasta» con el inventario y el número base de las tiendas
   RED_MESES:24,       // meses para medir qué parte de la venta de tiendas surte el CEDI
   RED_MESES_MALOS:['2026-03','2026-08'],   // meses con venta MF incompleta: no se usan
+  LLENADO:1,          // 1 = claves con llenado de tiendas: la venta a pronosticar es lo que se vende al cliente (mayoreo + venta de las tiendas), no lo que el CEDI mandó a llenar tiendas
+  LLENADO_MESES_MF:6, // tiendas con más de estos meses de venta en inventario (y arriba de su número base)
+  LLENADO_MIN:20,     // piezas mínimas mandadas de más a las tiendas en 12 meses
+  LLENADO_PARADO:0.5, // parte mínima de lo mandado de más que sigue en las tiendas
   // Mes en curso: usar la venta que ya lleva el mes para ajustar el pronóstico
   PARCIAL_ACTIVA:0,   // 1 = usar la venta del mes en curso (por omisión no: solo meses cerrados, decisión del 24-nov-2026)
   PARCIAL_MIN_AVANCE:0.2,   // no se usa antes de que haya transcurrido esta parte del mes (pocos días dicen poco)
@@ -555,6 +559,21 @@ L.red.calcular=(r,x,P)=>{
     mesesMF:vm>0&&uok?r1(inv/vm):null,vm:r1(vm),hasta,det:det.map(a=>[a[0],r1(a[1]),r1(a[2]),a[3],r1(a[4]),r1(a[5]),r1(a[6])])};
 };
 
+// ── Llenado de tiendas ──
+// Cuando el CEDI mandó a las tiendas MF mucho más de lo que venden y esa mercancía sigue parada en las tiendas (arriba de su número base),
+// lo que salió del CEDI no es consumo sino inventario puesto en tiendas. En esas claves la venta a pronosticar es lo que se vende al cliente:
+// mayoreo + venta de las tiendas, desde que hay venta de tiendas; los meses con venta de tiendas incompleta no cuentan.
+// Lo que las tiendas tienen de más lo descuenta después el ajuste por tiendas (red). Devuelve la misma clave o una copia con la serie cambiada.
+L.llenado=(k,MES,P)=>{
+  const r=k.red;if(!P.LLENADO||!r||!r.mf||(r.ui&&r.uv&&r.ui!==r.uv))return k;
+  const T=MES.length;let inv=0,base=0;r.t.forEach(z=>{if(r.cerradas.has(z.s))return;inv+=(z.ex||0)+(z.pe||0);if(typeof z.b==='number')base+=z.b;});
+  let sv=0,my=0,mf=0,nmf=0;for(let t=Math.max(0,T-12);t<T;t++){sv+=k.s[t]||0;my+=Math.min(r.my[t]||0,k.s[t]||0);mf+=r.mf[t]||0;if(r.mf[t]>0)nmf++;}
+  const dist=sv-my,mas=dist-mf;
+  if(!(nmf>=3&&inv>base&&inv>P.LLENADO_MESES_MF*mf/12&&mas>=P.LLENADO_MIN&&inv>=P.LLENADO_PARADO*mas))return k;
+  const s=k.s.slice(),ag=k.ag?k.ag.slice():new Array(T).fill(0),malo=new Set(P.RED_MESES_MALOS);let ini=r.mfIni;
+  for(let t=ini;t<T;t++){s[t]=(r.my[t]||0)+(r.mf[t]||0);if(malo.has(MES[t]))ag[t]=1;}
+  return Object.assign({},k,{s,ag,par:null,sCedi:k.s,llenado:{inv:Math.round(inv),base:Math.round(base),sobra:Math.round(inv-base),dist12:Math.round(dist),mf12:Math.round(mf),my12:Math.round(my),desde:MES[ini]}});
+};
 // ── Cálculo completo: prueba histórica + niveles vigentes ──
 // D = {meses:['AAAA-MM',…], claves:[{c,rot,g,sg,ssg,lt,pm,ex,bo,s:[venta por mes], ag:[1 = mes agotado] (opcional)}],
 //      portal:(i,o)=>venta mensual del método actual con información anterior a la posición o (opcional)}
@@ -563,7 +582,7 @@ L.TIPOS=['REGULAR','ERRATICA','INTERMITENTE','IRREGULAR','SIN HISTORIA'];
 L.ROT_PRUEBA=['SAGRADOS','ALTA ROTACION','MEDIA ROTACION'];
 L.correr=(D,Pin,hooks)=>{
   const P=L.params(Pin),av=(hooks&&hooks.progreso)||(()=>{});
-  const MES=D.meses,T=MES.length,m0=Number(MES[0].slice(5))-1,K=D.claves,n=K.length;
+  const MES=D.meses,T=MES.length,m0=Number(MES[0].slice(5))-1,K=D.claves.map(k=>L.llenado(k,MES,P)),n=K.length;
   const MET=['EST','REC','P12','SBA','TSB','TEND','ANIO','MEZ','CMB','CM3','REGLA'],nM=MET.length,iM={};MET.forEach((m,i)=>iM[m]=i);
   const O_MIN=12,nO=T-O_MIN+1,oi=o=>o-O_MIN,TIPOS=L.TIPOS;
   const hb=H=>H<=2?0:H<=4?1:2;
@@ -756,7 +775,7 @@ L.correr=(D,Pin,hooks)=>{
     if(base&&esc>0){const lim=(inv.disp-Fh)/esc;let lo=0,hi=base.length;while(lo<hi){const md=(lo+hi)>>1;if(base[md]<=lim)lo=md+1;else hi=md;}pa=1-lo/base.length;}
     const eRel=E.sumA[i]>0?E.err[i*nM+E.sel[i]]/E.sumA[i]:null,pd=D.portal?D.portal(i,T):null;
     const r3=x=>Math.round(x*1000)/1000;
-    claves[i]={c:k.c,consulta:k.consulta?1:0,pc:Array.from(PC.subarray(i*14,i*14+14),x=>Math.round(x*1e4)/1e4),tipo:TIPOS[TP[b]],metodo:m,propio:!!E.propio[i],pruebas:E.cnt[i],errRel:eRel,conf:GN[E.gr[i]],servicio:p,H,cob:cobC,cobOrig:cob,Dm,
+    claves[i]={c:k.c,consulta:k.consulta?1:0,llenado:k.llenado||null,pc:Array.from(PC.subarray(i*14,i*14+14),x=>Math.round(x*1e4)/1e4),tipo:TIPOS[TP[b]],metodo:m,propio:!!E.propio[i],pruebas:E.cnt[i],errRel:eRel,conf:GN[E.gr[i]],servicio:p,H,cob:cobC,cobOrig:cob,Dm,
       f:Array.from(f,r3),idx:Array.from(u.I,r3),crec:u.g,q10:q(0.10)*(Fh>0?esc/Fh:0),q90:q(0.90)*(Fh>0?esc/Fh:0),
       bajo:Math.max(0,Fh+q(0.10)*esc),esperado:Fh,alto:Math.max(0,Fh+q(0.90)*esc),
       punto:inv.punto,hasta:inv.hasta,seguridad:inv.seguridad,disp:inv.disp,propuesta:inv.propuesta,pedir:inv.pedir,dias:inv.dias,pAgotar:pa,
