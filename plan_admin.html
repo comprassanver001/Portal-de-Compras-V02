@@ -310,7 +310,7 @@ async function run(tipo){
 }
 
 async function cargaVentas(log){
-  const wb=await leerLibro('f-ventas',['VENTAS_SANVER','VENTAS_MF'],log);
+  const wb=await leerLibro('f-ventas',['VENTAS_SANVER','VENTAS_MF','VENTAS_MAYOREO','CONVERSIONES'],log);
   const r=P.ventas(wb);r.avisos.forEach(a=>log.msg('⚠️ '+a,'w'));
   // factores de la venta MF (hoja CONVERSIONES): se usan en la regla de llenado de tiendas
   const cv=P.convMF(wb);if(cv){const{error}=await sb.from('plan_config').upsert({id:'conv_mf',valor:cv,actualizado_en:new Date().toISOString()},{onConflict:'id'});log.msg(error?'⚠️ Conversiones MF: '+error.message:'⚙️ Conversiones MF: '+fmt(Object.keys(cv).length)+' claves con factor','w');}
