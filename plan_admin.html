@@ -65,7 +65,7 @@ td:first-child,th:first-child{text-align:left}
 
   <div class="card">
     <h2><span class="n">1</span>Ventas mensuales <small style="color:var(--tx2);font-weight:400">· mensual</small></h2>
-    <p class="d">Archivo <b>Plantilla_Ventas_Mensuales.xlsx</b> (hojas VENTAS_SANVER y VENTAS_MF). Reemplaza los meses que vengan en el archivo; los demás meses de la base no se tocan.</p>
+    <p class="d">Archivo <b>Plantilla_Ventas_Mensuales.xlsx</b> (hojas VENTAS_SANVER, VENTAS_MF y VENTAS_MAYOREO; también CONVERSIONES si la trae). El mayoreo y las conversiones se usan para detectar el llenado de tiendas. Reemplaza los meses que vengan en el archivo; los demás meses de la base no se tocan.</p>
     <div class="row"><input type="file" id="f-ventas" accept=".xlsx"><button onclick="run('ventas')">Cargar ventas</button></div>
     <div class="log" id="log-ventas"></div>
   </div>
