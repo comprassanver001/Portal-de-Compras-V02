@@ -92,14 +92,14 @@ tr.prod td{color:#4a5672}
   </div>
   <div class="card">
     <h2><span class="n">⚙️</span>Variables de la carga <small style="color:var(--tx2);font-weight:400">· qué información se toma de los reportes</small></h2>
-    <p class="d">Vienen puestas como trabaja hoy el Excel maestro. Si cambias algo, el resultado de abajo muestra cuánto se mueve contra producción.</p>
-    <div class="row" style="margin-bottom:6px"><label class="d"><b>Quién hace el cambio</b></label><input type="text" id="cd-quien" placeholder="Tu nombre" style="width:240px"></div>
+    <p class="d">Vienen puestas como trabaja hoy el Excel maestro. Si cambias algo y lo guardas, el resultado de abajo muestra cuánto se mueve contra producción.</p>
+    <p class="d"><b>Solo se guardan con el PIN del Jefe de Compras o del Gerente.</b> El cálculo de prueba usa siempre las variables guardadas; un cambio sin guardar no se aplica. <span id="cd-vquien"></span></p>
     <div id="cd-vars"></div>
     <h3>Exclusiones puntuales</h3>
     <p class="d">Para casos específicos que no deben considerarse: una clave fuera de la carga, una OC fuera del BO o una clave fuera de indicadores y bono. El motivo es obligatorio; al vencer la fecha «hasta» deja de aplicar sola. En esta prueba las dos primeras ya cambian el resultado; la de indicadores queda marcada en el Detalle armado y se aplica al bono cuando pase a producción.</p>
     <div id="cd-excl"></div>
     <div id="cd-x"><select id="cdx-tipo"><option value="clave">Clave fuera de la carga</option><option value="oc">OC fuera del BO (folio)</option><option value="indicadores">Clave fuera de indicadores y bono</option></select><input type="text" id="cdx-valor" placeholder="Clave o folio" style="width:120px"><input type="text" id="cdx-motivo" placeholder="Motivo" style="flex:1;min-width:200px"><label class="d">Desde</label><input type="date" id="cdx-desde"><label class="d">Hasta</label><input type="date" id="cdx-hasta"><button class="sec" onclick="cdAgregarExcl()">Agregar</button></div>
-    <div class="row" style="margin-top:14px"><button onclick="cdGuardarVars()">Guardar variables</button><button class="sec" onclick="cdVarsDefecto()">Volver a como trabaja el Excel maestro</button><span class="d" id="cd-vmsg"></span></div>
+    <div class="row" style="margin-top:14px"><button onclick="cdGuardarVars()">Guardar variables (PIN)</button><button class="sec" onclick="cdVarsDefecto()">Volver a como trabaja el Excel maestro</button><span class="d" id="cd-vmsg"></span></div>
   </div>
   <div class="card" id="cd-res-card" style="display:none">
     <h2><span class="n">📊</span>Resultado: carga nueva contra producción</h2>
@@ -108,6 +108,15 @@ tr.prod td{color:#4a5672}
   <div class="card">
     <h2><span class="n">🗓️</span>Historial de días comparados</h2>
     <div id="cd-hist"><p class="d">…</p></div>
+  </div>
+  <div id="cd-pinbg" style="display:none;position:fixed;inset:0;background:rgba(15,23,42,.45);z-index:60;align-items:center;justify-content:center">
+    <div class="card" style="width:360px;margin:0">
+      <h2>Autorizar cambio de variables</h2><p class="d" id="cd-pin-txt">Solo el Jefe de Compras o el Gerente.</p>
+      <select id="cd-pin-u" style="width:100%;padding:8px;border:1.5px solid #c9d4f0;border-radius:8px"></select>
+      <input type="password" id="cd-pin-p" placeholder="PIN" inputmode="numeric" autocomplete="off" style="width:100%;margin-top:6px" onkeydown="if(event.key==='Enter')cdPinOk()">
+      <p class="d" id="cd-pin-err" style="color:var(--err);margin-top:6px"></p>
+      <div class="row" style="justify-content:flex-end"><button class="sec" onclick="cdPinCerrar()">Cancelar</button><button id="cd-pin-btn" onclick="cdPinOk()">Confirmar</button></div>
+    </div>
   </div>
   <h2 class="secc">Cargas actuales <small style="color:var(--tx2);font-weight:400">· como hoy en producción</small></h2>
 
@@ -1397,7 +1406,7 @@ async function resumen(){
 }
 </script>
 <script src="carga_dia.js?v=20261203a" charset="utf-8"></script>
-<script src="carga_dia_ui.js?v=20261203b" charset="utf-8"></script>
+<script src="carga_dia_ui.js?v=20261203c" charset="utf-8"></script>
 <script>
 (function(){var d=document.getElementById('cd-drop');if(!d)return;
   ['dragenter','dragover'].forEach(function(e){d.addEventListener(e,function(ev){ev.preventDefault();d.classList.add('sobre');});});

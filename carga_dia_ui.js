@@ -4,12 +4,12 @@
 (function(){
   'use strict';
   var C=window.CDIA;
-  var CD=window.CD={D:{},arch:{},guard:{},cfg:C.cfg(null),tablas:true,res:null};
+  var CD=window.CD={D:{},arch:{},guard:{},cfg:C.cfg(null),cfgGuardada:C.cfg(null),tablas:true,res:null};
   var $=function(id){return document.getElementById(id);};
   var F=function(n){return Number(n||0).toLocaleString('es-MX');};
   var E=function(v){return String(v==null?'':v).replace(/[&<>"']/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});};
   var hoy=function(){var d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');};
-  var quien=function(){return($('cd-quien')&&$('cd-quien').value.trim())||'';};
+  var quien=function(){return CD.autorizo||'';};
   var DIARIOS=['rp0308','rp0123','rp0116','rp0107'],PERIOD=['tiempos','rp0609'];
   // Reportes periódicos que en este ambiente se siguen tomando de lo cargado en producción
   var PROD=[
@@ -57,7 +57,7 @@
       else if(v[1]==='num')ctl='<input type="number" id="cdv-'+k+'" value="'+E(x)+'" style="width:90px">';
       else ctl='<select id="cdv-'+k+'">'+v[4].map(function(o){return'<option value="'+o[0]+'"'+(x===o[0]?' selected':'')+'>'+E(o[1])+'</option>';}).join('')+'</select>';
       return'<div class="cdv"><label for="cdv-'+k+'"><b>'+E(v[2])+'</b>'+(v[3]?'<span class="d">'+E(v[3])+'</span>':'')+'</label><div>'+ctl+'</div></div>';}).join('');
-    pintarExcl();
+    pintarExcl();if($('cd-vquien'))$('cd-vquien').textContent=CD.cfgPor&&CD.cfgPor.por?'Últimas guardadas por '+CD.cfgPor.por+' el '+String(CD.cfgPor.en||'').slice(0,10)+'.':'Todavía no se han guardado: se usan las del Excel maestro.';
   }
   function leerVars(){
     var c=C.cfg(CD.cfg);
@@ -73,26 +73,44 @@
     var L=CD.cfg.exclusiones||[],f=hoy();
     $('cd-excl').innerHTML=L.length?'<table><thead><tr><th>Qué</th><th>Clave / folio</th><th>Motivo</th><th>Desde</th><th>Hasta</th><th>Quién</th><th></th></tr></thead><tbody>'+L.map(function(x,i){
       var vig=(!x.desde||x.desde<=f)&&(!x.hasta||x.hasta>=f);
-      return'<tr'+(vig?'':' style="opacity:.5"')+'><td class="txt">'+E(TIPOS_X[x.tipo]||x.tipo)+'</td><td>'+E(x.valor)+'</td><td class="txt">'+E(x.motivo)+'</td><td>'+E(x.desde||'—')+'</td><td>'+E(x.hasta||'—')+(vig?'':' (vencida)')+'</td><td class="txt">'+E(x.por||'')+'</td><td><button class="sec" onclick="cdQuitarExcl('+i+')">Quitar</button></td></tr>';}).join('')+'</tbody></table>':'<p class="d">Sin exclusiones.</p>';
+      return'<tr'+(vig?'':' style="opacity:.5"')+'><td class="txt">'+E(TIPOS_X[x.tipo]||x.tipo)+'</td><td>'+E(x.valor)+'</td><td class="txt">'+E(x.motivo)+'</td><td>'+E(x.desde||'—')+'</td><td>'+E(x.hasta||'—')+(vig?'':' (vencida)')+'</td><td class="txt">'+(x.nueva?'<i>sin guardar</i>':E(x.por||''))+'</td><td><button class="sec" onclick="cdQuitarExcl('+i+')">Quitar</button></td></tr>';}).join('')+'</tbody></table>':'<p class="d">Sin exclusiones.</p>';
   }
   window.cdAgregarExcl=function(){
     var t=$('cdx-tipo').value,v=$('cdx-valor').value.trim(),m=$('cdx-motivo').value.trim();
     if(!v||!/^\d+$/.test(v)){alert('Escribe la clave o el folio (solo números).');return;}
     if(!m){alert('El motivo es obligatorio.');return;}
-    if(!quien()){alert('Escribe tu nombre en «Quién hace el cambio».');return;}
-    CD.cfg.exclusiones=(CD.cfg.exclusiones||[]).concat([{tipo:t,valor:Number(v),motivo:m,desde:$('cdx-desde').value||null,hasta:$('cdx-hasta').value||null,por:quien(),en:new Date().toISOString()}]);
-    $('cdx-valor').value='';$('cdx-motivo').value='';pintarExcl();$('cd-vmsg').textContent='Exclusión agregada. Falta «Guardar variables» para que quede guardada.';
+    CD.cfg.exclusiones=(CD.cfg.exclusiones||[]).concat([{tipo:t,valor:Number(v),motivo:m,desde:$('cdx-desde').value||null,hasta:$('cdx-hasta').value||null,por:null,en:new Date().toISOString(),nueva:true}]);
+    $('cdx-valor').value='';$('cdx-motivo').value='';pintarExcl();$('cd-vmsg').textContent='Exclusión agregada. Falta «Guardar variables (PIN)» para que quede guardada y se aplique.';
   };
-  window.cdQuitarExcl=function(i){if(!confirm('¿Quitar esta exclusión?'))return;CD.cfg.exclusiones.splice(i,1);pintarExcl();$('cd-vmsg').textContent='Exclusión quitada. Falta «Guardar variables» para que quede guardado.';};
+  window.cdQuitarExcl=function(i){if(!confirm('¿Quitar esta exclusión?'))return;CD.cfg.exclusiones.splice(i,1);pintarExcl();$('cd-vmsg').textContent='Exclusión quitada. Falta «Guardar variables (PIN)» para que quede guardado.';};
+  // Guardar variables: solo con el PIN del Jefe de Compras o del Gerente (usuarios del portal de Comparativos)
   window.cdGuardarVars=async function(){
-    if(!quien()){alert('Escribe tu nombre en «Quién hace el cambio».');return;}
-    try{localStorage.setItem('cd_quien',quien());}catch(e){}
-    var c=leerVars();c.exclusiones=CD.cfg.exclusiones||[];
-    var r=await sb.from('lab_carga_config').upsert({id:'cargas',valor:c,actualizado_por:quien(),actualizado_en:new Date().toISOString()},{onConflict:'id'});
-    if(r.error){$('cd-vmsg').textContent='⚠️ No se guardó ('+r.error.message+'). ¿Ya corriste lab_tablas_07.sql? Mientras tanto las variables se usan solo en esta sesión.';CD.cfg=c;return;}
-    CD.cfg=c;$('cd-vmsg').textContent='✓ Variables guardadas por '+quien()+'.';
+    var us=[];try{var r=await sbc().from('cmp_usuarios').select('id,nombre,rol,puesto,activo').order('nombre');us=(r.data||[]).filter(function(u){return u.activo!==false&&/JEFE|GERENTE/i.test(u.puesto||'')&&!/COSTO/i.test(u.puesto||'');});}catch(e){}
+    if(!us.length){$('cd-vmsg').textContent='⚠️ No encontré usuarios Jefe de Compras o Gerente con PIN; no se guardó.';return;}
+    $('cd-pin-u').innerHTML='<option value="">— Quién autoriza —</option>'+us.map(function(u){return'<option value="'+u.id+'" data-n="'+E(u.nombre)+'">'+E(u.nombre)+(u.puesto?' · '+E(u.puesto):'')+'</option>';}).join('');
+    var c=leerVars(),cambios=V.filter(function(v){return JSON.stringify(c[v[0]])!==JSON.stringify(CD.cfgGuardada[v[0]]);}).map(function(v){return v[2];});
+    var nx=(CD.cfg.exclusiones||[]).length-(CD.cfgGuardada.exclusiones||[]).length;
+    $('cd-pin-txt').textContent=(cambios.length?'Cambia: '+cambios.join(' · ')+'. ':'')+(JSON.stringify(CD.cfg.exclusiones||[])!==JSON.stringify(CD.cfgGuardada.exclusiones||[])?'Exclusiones: '+(CD.cfg.exclusiones||[]).length+' ('+(nx>=0?'+':'')+nx+'). ':'')+(cambios.length||nx?'':'Sin cambios contra lo guardado. ')+'Solo el Jefe de Compras o el Gerente.';
+    $('cd-pin-p').value='';$('cd-pin-err').textContent='';$('cd-pinbg').style.display='flex';$('cd-pin-u').focus();
   };
-  window.cdVarsDefecto=function(){if(!confirm('¿Regresar las variables a como trabaja hoy el Excel maestro? Las exclusiones se conservan.'))return;var x=CD.cfg.exclusiones;CD.cfg=C.cfg(null);CD.cfg.exclusiones=x;pintarVars();$('cd-vmsg').textContent='Variables como el Excel maestro. Falta «Guardar variables».';};
+  window.cdPinCerrar=function(){$('cd-pinbg').style.display='none';};
+  window.cdPinOk=async function(){
+    var uid=Number($('cd-pin-u').value),pin=$('cd-pin-p').value,o=$('cd-pin-u').selectedOptions[0];
+    if(!uid){$('cd-pin-err').textContent='Elige quién autoriza.';return;}if(!pin){$('cd-pin-err').textContent='Escribe el PIN.';return;}
+    $('cd-pin-btn').disabled=true;
+    try{
+      var v=await sbc().rpc('cmp_verificar_pin',{p_usuario_id:uid,p_pin:pin});if(v.error)throw v.error;if(!v.data){$('cd-pin-err').textContent='PIN incorrecto.';return;}
+      var nom=o.dataset.n,ahora=new Date().toISOString(),c=leerVars();
+      c.exclusiones=(CD.cfg.exclusiones||[]).map(function(x){var y=Object.assign({},x);if(y.nueva){y.por=nom;y.en=ahora;delete y.nueva;}return y;});
+      var r=await sb.from('lab_carga_config').upsert({id:'cargas',valor:c,actualizado_por:nom,actualizado_en:ahora},{onConflict:'id'});
+      if(r.error)throw new Error(r.error.message+' (¿ya corriste lab_tablas_07.sql?)');
+      try{await sb.from('lab_bitacora').insert({usuario:nom,accion:'CARGA_VARIABLES',detalle:{antes:CD.cfgGuardada,despues:c}});}catch(e){}
+      CD.cfg=C.cfg(c);CD.cfgGuardada=C.cfg(c);CD.autorizo=nom;CD.cfgPor={por:nom,en:ahora};
+      cdPinCerrar();pintarVars();$('cd-vmsg').textContent='✓ Variables guardadas, autorizó '+nom+'.';
+    }catch(e){$('cd-pin-err').textContent='No se pudo: '+(e.message||e);}
+    finally{$('cd-pin-btn').disabled=false;}
+  };
+  window.cdVarsDefecto=function(){if(!confirm('¿Regresar las variables a como trabaja hoy el Excel maestro? Las exclusiones se conservan.'))return;var x=CD.cfg.exclusiones;CD.cfg=C.cfg(null);CD.cfg.exclusiones=x;pintarVars();$('cd-vmsg').textContent='Variables como el Excel maestro. Falta «Guardar variables (PIN)».';};
 
   // ── Leer archivos ──
   async function hojas(file){
@@ -131,12 +149,11 @@
   // ── Iniciar (al entrar a Admin) ──
   window.cdIniciar=async function(){
     if(!$('cd-dia'))return;
-    try{$('cd-quien').value=localStorage.getItem('cd_quien')||'';}catch(e){}
     $('cd-fecha').value=hoy();
     pintarDiarias();
-    try{var r=await sb.from('lab_carga_config').select('valor').eq('id','cargas').maybeSingle();if(r.error)throw r.error;if(r.data)CD.cfg=C.cfg(r.data.valor);}
+    try{var r=await sb.from('lab_carga_config').select('valor,actualizado_por,actualizado_en').eq('id','cargas').maybeSingle();if(r.error)throw r.error;if(r.data){CD.cfg=C.cfg(r.data.valor);CD.cfgPor={por:r.data.actualizado_por,en:r.data.actualizado_en};}}
     catch(e){CD.tablas=false;$('cd-sql').style.display='block';}
-    pintarVars();
+    CD.cfgGuardada=C.cfg(CD.cfg);pintarVars();
     try{var g=await sb.from('lab_carga_archivo').select('tipo,nombre,fecha_reporte,filas,datos,cargado_por,cargado_en');if(g.error)throw g.error;
       (g.data||[]).forEach(function(x){CD.guard[x.tipo]=x;if(!CD.D[x.tipo])CD.D[x.tipo]=C.expandir(x.tipo,x.datos);});}
     catch(e){CD.tablas=false;$('cd-sql').style.display='block';}
@@ -180,7 +197,8 @@
       if(!CD.D.tiempos)throw new Error('Falta el archivo de Tiempos de entrega y niveles de inventario (cargas periódicas).');
       if(!CD.D.rp0609)log.msg('⚠️ Sin RP06-09: el comprador sale del archivo de tiempos.','w');
       var fecha=$('cd-fecha').value;if(!/^\d{4}-\d{2}-\d{2}$/.test(fecha))throw new Error('Escribe la fecha del corte.');
-      var cfg=leerVars();cfg.exclusiones=CD.cfg.exclusiones||[];
+      var cfg=C.cfg(CD.cfgGuardada),fx=leerVars();fx.exclusiones=CD.cfg.exclusiones||[];
+      if(JSON.stringify(C.cfg(fx))!==JSON.stringify(cfg))log.msg('⚠️ Hay cambios en las variables sin guardar: no se aplican. Se usan las guardadas'+(CD.cfgPor&&CD.cfgPor.por?' por '+CD.cfgPor.por:'')+'.','w');
       var X=C.vigentes(cfg,fecha);if(X.length)log.msg('🚫 Exclusiones vigentes: '+X.length+'.');
       var cx=await contexto(log),ctx=cx.ctx;
       var H=await historial(ctx,fecha,log);
