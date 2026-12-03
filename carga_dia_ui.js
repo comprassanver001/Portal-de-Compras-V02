@@ -4,16 +4,16 @@
 (function(){
   'use strict';
   var C=window.CDIA;
-  var CD=window.CD={D:{},arch:{},guard:{},cfg:C.cfg(null),cfgGuardada:C.cfg(null),tablas:true,res:null};
+  var CD=window.CD={D:{},arch:{},guard:{},cfg:C.cfg(null),cfgGuardada:C.cfg(null),tablas:true,res:null,vta:{},vtaUlt:{}};
   var $=function(id){return document.getElementById(id);};
   var F=function(n){return Number(n||0).toLocaleString('es-MX');};
   var E=function(v){return String(v==null?'':v).replace(/[&<>"']/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});};
   var hoy=function(){var d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');};
   var quien=function(){return CD.autorizo||'';};
-  var DIARIOS=['rp0308','rp0123','rp0116','rp0107'],PERIOD=['tiempos','rp0609'];
+  var DIARIOS=['rp0308','rp0123','rp0116','rp0124','rp0107'],PERIOD=['tiempos','rp0609'];
   // Reportes periódicos que en este ambiente se siguen tomando de lo cargado en producción
   var PROD=[
-    {rep:'Plantilla de ventas mensuales (VENTAS_SANVER, VENTAS_MF, VENTAS_MAYOREO, VENTAS_MF_SUCURSALES, BASE DE NEGOCIO, CONVERSIONES)',frec:'mensual',cubre:'Venta acumulada por mes de cada clave: base de la demanda, red de tiendas, familias de temporada y conversiones',donde:'Se carga abajo en «1 · Ventas mensuales»',q:function(){return sb.from('plan_ventas').select('actualizado_en').order('actualizado_en',{ascending:false}).limit(1);},k:'actualizado_en'},
+    {rep:'Plantilla de ventas mensuales (VENTAS_SANVER, VENTAS_MF, VENTAS_MAYOREO, VENTAS_MF_SUCURSALES, BASE DE NEGOCIO, CONVERSIONES)',frec:'al cierre de cada mes',cubre:'Venta de cada mes cerrado por clave: base de la demanda, red de tiendas, familias de temporada y conversiones. El mes en curso se actualiza con las ventas acumuladas diarias',donde:'Se carga abajo en «1 · Ventas mensuales»',q:function(){return sb.from('plan_ventas').select('actualizado_en').order('actualizado_en',{ascending:false}).limit(1);},k:'actualizado_en'},
     {rep:'EXISTENCIAS_AL_… (Mas Ferre)',frec:'cada tercer día',cubre:'Existencia de tiendas por clave y por sucursal',q:function(){return sb.from('plan_inventario_mf').select('fecha_corte').limit(1);},k:'fecha_corte'},
     {rep:'BASE DE NEGOCIO (número base de Mas Ferre)',frec:'semanal',cubre:'Número base de cada clave en tiendas',q:function(){return sb.from('plan_mf_base').select('actualizado_en').order('actualizado_en',{ascending:false}).limit(1);},k:'actualizado_en'},
     {rep:'Base producción',frec:'cuando cambie (cada 1 o 2 meses)',cubre:'Insumos de cada producto que fabrica SANVER',q:function(){return sb.from('plan_config').select('actualizado_en').eq('id','base_produccion').limit(1);},k:'actualizado_en'},
@@ -23,9 +23,22 @@
   ];
 
   // ── Pantalla ──
+  var VEMP=[['SANVER','RP02-24 Ventas Netas por Artículo · SANVER','Venta del mes en curso (día 1 a ayer) de SANVER total; la venta de ayer sale por diferencia'],
+    ['MAYOREO','RP02-24 Ventas Netas por Artículo · Mayoreo','Lo mismo, filtrado a mayoreo (para la regla de llenado de tiendas)'],
+    ['MF','Venta acumulada Mas Ferre (plantilla)','Venta del mes en curso por sucursal y clave de las tiendas']];
+  function filaVenta(e){var v=CD.vta[e[0]],u=CD.vtaUlt[e[0]];
+    var arch=v?E(v.nombre)+'<br><span class="d">'+F(v.d.n)+' claves · acumulado '+F(Math.round(v.d.total))+'</span>':'<span class="d">falta'+(u?' · último corte guardado: '+E(u):'')+'</span>';
+    var corte=v?'<br><span class="d">Corte (último día incluido) </span><input type="date" value="'+E(v.corte||'')+'" onchange="cdCorte(\''+e[0]+'\',this.value)" style="padding:3px 5px;border:1px solid #c9d4f0;border-radius:6px;font-size:12px">'+(e[0]!=='MF'?' <a href="#" onclick="cdCambiarEmp(\''+e[0]+'\');return false" class="d">es de '+(e[0]==='SANVER'?'Mayoreo':'SANVER')+'</a>':''):'';
+    return'<tr><td><b>'+E(e[1])+'</b></td><td class="txt">'+E(e[2])+'</td><td class="txt">'+arch+corte+'</td><td>'+(v?'<span class="ok">✓ listo</span>':'<span class="d">opcional</span>')+'</td></tr>';}
+  window.cdCorte=function(e,v){if(CD.vta[e])CD.vta[e].corte=v;};
+  window.cdCambiarEmp=function(e){var o=e==='SANVER'?'MAYOREO':'SANVER',a=CD.vta[e],b=CD.vta[o];CD.vta[o]=a;if(b)CD.vta[e]=b;else delete CD.vta[e];pintarDiarias();};
+  window.cdPlantillaMF=function(){var wb=XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet([['FECHA CORTE','SUCURSAL','CLAVE','UNIDAD BVENTA','VENTA ACUMULADA'],['2026-12-02','AHUATENO',165,'EMPAQUE',4]]),'VENTA_MF_ACUMULADA');
+    XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet([['Venta acumulada Mas Ferre · se sube todos los días en Admin → Cargas diarias'],[''],['FECHA CORTE: último día incluido (ayer). La venta va del día 1 del mes a ayer, sin el día de hoy.'],['SUCURSAL, CLAVE y UNIDAD BVENTA: igual que la hoja VENTAS_MF_SUCURSALES de la plantilla mensual.'],['VENTA ACUMULADA: venta neta del día 1 del mes a la fecha del corte, en la unidad de venta de la tienda.'],['Una fila por sucursal y clave; solo las que tienen venta. El primer día del mes se sube el acumulado del mes que cerró (FECHA CORTE = último día de ese mes).']]),'INSTRUCCIONES');
+    XLSX.writeFile(wb,'Venta_acumulada_MasFerre.xlsx');};
   function pintarDiarias(){
     $('cd-dia').innerHTML=DIARIOS.map(function(id){var t=C.tipo(id),a=CD.arch[id];
-      return'<tr><td><b>'+E(t.reporte)+'</b></td><td class="txt">'+E(t.cubre)+'</td><td class="txt">'+(a?E(a.nombre)+'<br><span class="d">'+F(a.n)+' filas'+(a.fecha?' · consulta '+a.fecha:'')+'</span>':'<span class="d">falta</span>')+'</td><td>'+(a?'<span class="ok">✓ listo</span>':id==='rp0107'?'<span class="d">opcional</span>':'<span class="no">pendiente</span>')+'</td></tr>';}).join('');
+      return'<tr><td><b>'+E(t.reporte)+'</b></td><td class="txt">'+E(t.cubre)+'</td><td class="txt">'+(a?E(a.nombre)+'<br><span class="d">'+F(a.n)+' filas'+(a.fecha?' · consulta '+a.fecha:'')+'</span>':'<span class="d">falta</span>')+'</td><td>'+(a?'<span class="ok">✓ listo</span>':id==='rp0107'||id==='rp0124'?'<span class="d">'+(id==='rp0124'&&CD.guard.rp0124?'guardados '+F(CD.guard.rp0124.filas)+' folios':'opcional')+'</span>':'<span class="no">pendiente</span>')+'</td></tr>';}).join('')+VEMP.map(filaVenta).join('');
   }
   function pintarPeriodicas(){
     var h=PERIOD.map(function(id){var t=C.tipo(id),a=CD.arch[id],g=CD.guard[id];
@@ -47,6 +60,7 @@
     ['sinCompra','si','SIN COMPRA lo calcula el portal','Una clave es SIN COMPRA si no tiene OC, entrada, compra de entrega directa, existencia, BO ni venta SANVER en 12 meses. Sin esta opción se toma la rotación del archivo de tiempos.'],
     ['rotTrasCompra','opc','Rotación de una clave que ya tuvo su primera compra','',[['tiempos','La del archivo de tiempos'],['nuevos','NUEVOS durante los primeros días']]],
     ['diasNuevos','num','Días como NUEVOS después de la primera compra','Solo si arriba eliges NUEVOS.'],
+    ['entradasFuera','lista','Estatus de entrada que no cuentan (RP01-24)','Una entrada con este estatus no cuenta como compra (SIN COMPRA), ni en el OTIF ni en costos. Hoy: CANCELADO.'],
     ['comprador','opc','De dónde sale el comprador','',[['rp0609','RP06-09 (comprador asignado)'],['tiempos','Archivo de tiempos']]]
   ];
   function pintarVars(){
@@ -127,8 +141,17 @@
       try{var hs=await hojas(f),n=0;
         for(var j=0;j<hs.length;j++){var r=C.reconocer(hs[j].aoa);if(!r)continue;n++;
           var d=C.leer[r.id](hs[j].aoa,r.h),t=C.tipo(r.id);
-          CD.D[r.id]=d;CD.arch[r.id]={nombre:f.name+(hs.length>1?' · hoja '+hs[j].nombre:''),n:d.n,fecha:C.fechaConsulta(hs[j].aoa,r.h.fila)};
-          log.msg('   ✓ '+t.reporte+': '+F(d.n)+(r.id==='rp0116'||r.id==='rp0107'?' líneas':r.id==='rp0123'?' OCs':' claves')+(CD.arch[r.id].fecha?' · consulta del '+CD.arch[r.id].fecha:''));
+          if(r.id==='rp0224'||r.id==='mfacum'){var fc=C.fechaConsulta(hs[j].aoa,r.h.fila),emp;
+            if(r.id==='mfacum')emp='MF';else emp=/MAYOR/i.test(f.name)?'MAYOREO':/SANVER/i.test(f.name)?'SANVER':(CD.vta.SANVER&&!CD.vta.MAYOREO?'MAYOREO':'SANVER');
+            CD.vta[emp]={nombre:f.name,d:d,consulta:fc,corte:r.id==='mfacum'?d.corte:C.corteDeConsulta(fc)};
+            log.msg('   ✓ '+(r.id==='mfacum'?t.reporte:t.reporte+' · '+(emp==='MAYOREO'?'Mayoreo':'SANVER'))+': '+F(d.n)+' claves · acumulado '+F(Math.round(d.total))+(CD.vta[emp].corte?' · corte al '+CD.vta[emp].corte:' · ⚠️ sin fecha de corte: escríbela en la tabla'));
+            if(r.id==='rp0224'&&!/MAYOR|SANVER/i.test(f.name))log.msg('   ℹ️ Lo tomé como '+(emp==='MAYOREO'?'Mayoreo':'SANVER')+' (el reporte no dice cuál es). Si es al revés, usa «es de …» en la tabla. Tip: pon MAYOREO o SANVER en el nombre del archivo.','w');
+            if(d.variasFechas)log.msg('   ⚠️ El archivo trae varias fechas de corte ('+d.variasFechas.join(', ')+'): se toma la última.','w');
+            continue;}
+          if(r.id!=='rp0124')CD.D[r.id]=d;CD.arch[r.id]={nombre:f.name+(hs.length>1?' · hoja '+hs[j].nombre:''),n:d.n,fecha:C.fechaConsulta(hs[j].aoa,r.h.fila)};
+          log.msg('   ✓ '+t.reporte+': '+F(d.n)+(r.id==='rp0116'||r.id==='rp0107'?' líneas':r.id==='rp0123'?' OCs':r.id==='rp0124'?' folios de entrada':' claves')+(CD.arch[r.id].fecha?' · consulta del '+CD.arch[r.id].fecha:''));
+          if(r.id==='rp0124'){log.msg('   Periodo del '+(d.desde||'?')+' al '+(d.hasta||'?')+' · '+Object.keys(d.estatus).map(function(e){return e+' '+F(d.estatus[e]);}).join(' · ')+' folios');
+            CD.D.rp0124=C.fusionarEntradas(CD.D.rp0124,d);await guardarPeriodico('rp0124',CD.D.rp0124,f.name,d.hasta,log);}
           if(PERIOD.indexOf(r.id)>=0)await guardarPeriodico(r.id,d,f.name,CD.arch[r.id].fecha,log);}
         if(!n)log.msg('   ⚠️ No reconocí ninguno de los reportes en este archivo (revisa que sea el reporte tal como sale del sistema).','w');}
       catch(e){log.msg('   ❌ '+(e.message||e),'e');}}
@@ -159,8 +182,39 @@
     catch(e){CD.tablas=false;$('cd-sql').style.display='block';}
     pintarPeriodicas();
     try{var dd=await sb.from('dias_cargados').select('fecha').order('fecha',{ascending:false}).limit(8);$('cd-fprod').textContent=(dd.data||[]).length?'Días con Excel maestro en producción: '+dd.data.map(function(x){return String(x.fecha).slice(0,10);}).join(', '):'';}catch(e){}
+    ['SANVER','MAYOREO','MF'].forEach(function(e){sb.from('lab_venta_diaria').select('fecha').eq('empresa',e).order('fecha',{ascending:false}).limit(1).then(function(r){if(r.data&&r.data[0]){CD.vtaUlt[e]=String(r.data[0].fecha).slice(0,10);pintarDiarias();}});});
     pintarHistorial();
   };
+  // ── Ventas acumuladas del mes: guarda el acumulado, saca la venta del día por diferencia y actualiza el mes en curso del cálculo ──
+  async function ventasDelDia(ctx,log){
+    var out={},emps=Object.keys(CD.vta);if(!emps.length)return out;
+    for(var i=0;i<emps.length;i++){var e=emps[i],v=CD.vta[e];
+      if(!v.corte||!/^\d{4}-\d{2}-\d{2}$/.test(v.corte)){log.msg('⚠️ Ventas '+e+': falta la fecha de corte, no se usan.','w');continue;}
+      var mes=v.corte.slice(0,7),acum=v.d.acum,o={corte:v.corte,claves:acum.size,total:v.d.total};
+      // mes en curso del cálculo = el acumulado (reemplaza lo que traía la plantilla para ese mes)
+      var M=ctx.ventas[e];if(M){M.forEach(function(m){if(m&&m[mes]!=null)delete m[mes];});acum.forEach(function(q,k){var m=M.get(k);if(!m)M.set(k,m={});m[mes]=q;});if(!ctx.ultimo[e]||mes>ctx.ultimo[e])ctx.ultimo[e]=mes;}
+      // guardar y diferencia contra el corte anterior
+      try{
+        var prevC=(await sb.from('lab_venta_acum').select('corte').eq('empresa',e).lt('corte',v.corte).order('corte',{ascending:false}).limit(1));if(prevC.error)throw prevC.error;
+        var prev=null;if(prevC.data&&prevC.data[0]){var pc=String(prevC.data[0].corte).slice(0,10);var pr=await todo(function(){return sb.from('lab_venta_acum').select('clave,acumulado').eq('empresa',e).eq('corte',pc).order('clave');});prev={corte:pc,acum:new Map(pr.map(function(x){return[Number(x.clave),Number(x.acumulado)];}))};}
+        var dif=C.diferencias(v.corte,acum,prev);o.dia=dif.filas.reduce(function(a,x){return a+x.venta;},0);o.dias=dif.dias;o.desde=dif.desde;o.conVenta=dif.filas.filter(function(x){return x.venta>0;}).length;o.negativas=dif.filas.filter(function(x){return x.venta<0;}).length;
+        var ahora=new Date().toISOString(),r;
+        r=await sb.from('lab_venta_acum').delete().eq('empresa',e).eq('corte',v.corte);if(r.error)throw r.error;
+        await enLotes('lab_venta_acum',[...acum].map(function(x){return{empresa:e,corte:v.corte,clave:x[0],acumulado:x[1],cargado_en:ahora};}),log);
+        r=await sb.from('lab_venta_diaria').delete().eq('empresa',e).eq('fecha',v.corte);if(r.error)throw r.error;
+        if(dif.filas.length)await enLotes('lab_venta_diaria',dif.filas.map(function(x){return{empresa:e,fecha:v.corte,clave:x.clave,venta:x.venta,dias:x.dias,cargado_en:ahora};}),log);
+        if(e==='MF'&&v.d.suc.length){r=await sb.from('lab_venta_mf_suc').delete().gte('clave',0);if(r.error)throw r.error;
+          var g=new Map();v.d.suc.forEach(function(x){var k=x.sucursal+'|'+x.clave,y=g.get(k);if(y)y.acumulado+=x.acumulado;else g.set(k,{sucursal:x.sucursal,clave:x.clave,unidad:x.unidad||null,acumulado:x.acumulado,corte:v.corte});});
+          await enLotes('lab_venta_mf_suc',[...g.values()],log);}
+        // se guardan solo los 3 últimos cortes de acumulado (la historia queda en la venta diaria)
+        var cs=await sb.from('lab_venta_acum').select('corte').eq('empresa',e).order('corte',{ascending:false}).limit(5000);
+        var u=[...new Set((cs.data||[]).map(function(x){return String(x.corte).slice(0,10);}))].sort().reverse();if(u.length>3)await sb.from('lab_venta_acum').delete().eq('empresa',e).lt('corte',u[2]);
+        CD.vtaUlt[e]=v.corte;o.guardado=true;
+      }catch(err){o.guardado=false;log.msg('⚠️ Ventas '+e+': no se guardaron ('+(err.message||err)+'). ¿Ya corriste lab_tablas_08.sql? En este cálculo sí se usa el acumulado.','w');}
+      log.msg('🛒 Ventas '+(e==='MF'?'Mas Ferre':e==='MAYOREO'?'Mayoreo':'SANVER')+' al '+v.corte+': acumulado del mes '+F(Math.round(o.total))+' en '+F(o.claves)+' claves'+(o.dia!=null?' · venta '+(o.dias>1?'de '+o.dias+' días (del '+(o.desde||mes+'-01')+' al '+v.corte+')':'del día')+' '+F(Math.round(o.dia))+' ('+F(o.conVenta)+' claves'+(o.negativas?', '+o.negativas+' con devolución neta':'')+')':''));
+      out[e]=o;}
+    pintarDiarias();return out;
+  }
 
   // ── Procesar: armar el día, calcular sin guardar en producción y comparar ──
   async function fotoDe(f){
@@ -172,12 +226,16 @@
     var pri=function(k,f){if(!f)return;f=String(f).slice(0,10);var x=H.primera.get(k);if(!x||f<x)H.primera.set(k,f);};
     var oc=await todo(function(){return sb.from('plan_oc_lineas').select('clave,fecha_oc,cancelada').order('folio').order('clave');});
     oc.forEach(function(r){if(r.cancelada)return;var k=Number(r.clave);H.oc.add(k);pri(k,r.fecha_oc);});
-    try{(await todo(function(){return sb.from('plan_recepciones_real').select('clave,fecha').order('folio_rec').order('folio_oc').order('clave');})).forEach(function(r){var k=Number(r.clave);H.ent.add(k);pri(k,r.fecha);});}catch(e){}
+    var fuera=C.foliosFuera(CD.D.rp0124,CD.cfgGuardada);H.canc={lineas:0,folios:new Set(),cant:0,folios0107:0};
+    try{(await todo(function(){return sb.from('plan_recepciones_real').select('folio_rec,clave,fecha,cantidad').order('folio_rec').order('folio_oc').order('clave');})).forEach(function(r){
+      if(fuera.has(Number(r.folio_rec))){H.canc.lineas++;H.canc.folios.add(Number(r.folio_rec));H.canc.cant+=Number(r.cantidad)||0;return;}var k=Number(r.clave);H.ent.add(k);pri(k,r.fecha);});}catch(e){}
+    if(fuera.size)log.msg('🚫 Entradas con estatus '+(CD.cfgGuardada.entradasFuera||[]).join(', ')+' (RP01-24): '+F(fuera.size)+' folios. Producción hoy cuenta '+F(H.canc.lineas)+' líneas de '+F(H.canc.folios.size)+' de esos folios ('+F(Math.round(H.canc.cant))+' piezas) en sus entradas reales; aquí no cuentan.'+(CD.D.rp0124?'':' (Sin RP01-24 no se puede saber.)'));
+    else if(!CD.D.rp0124)log.msg('ℹ️ Sin RP01-24: no se sabe qué entradas están canceladas; cuentan todas.','w');
     ctx.ed.forEach(function(m,k){if(Object.keys(m||{}).some(function(x){return Number(m[x])>0;}))H.ed.add(k);});
     var ms=[];for(var i=1;i<=12;i++)ms.push(P.ym(fecha.slice(0,7),-i));ms.push(fecha.slice(0,7));
     ctx.ventas.SANVER.forEach(function(m,k){if(ms.some(function(x){return Number(m[x])>0;}))H.venta.add(k);});
     (CD.D.rp0116?CD.D.rp0116.lineas:[]).forEach(function(l){H.oc.add(l.clave);pri(l.clave,l.fecha);});
-    (CD.D.rp0107?CD.D.rp0107.entradas:[]).forEach(function(e){H.ent.add(e.clave);pri(e.clave,e.fecha);});
+    (CD.D.rp0107?CD.D.rp0107.entradas:[]).forEach(function(e){if(fuera.has(Number(e.folio_rec))){H.canc.folios0107++;return;}H.ent.add(e.clave);pri(e.clave,e.fecha);});
     log.msg('🧾 Historial para SIN COMPRA: '+F(H.oc.size)+' claves con OC · '+F(H.ent.size)+' con entrada · '+F(H.ed.size)+' con compra ED · '+F(H.venta.size)+' con venta SANVER en 12 meses.');
     return H;
   }
@@ -201,6 +259,7 @@
       if(JSON.stringify(C.cfg(fx))!==JSON.stringify(cfg))log.msg('⚠️ Hay cambios en las variables sin guardar: no se aplican. Se usan las guardadas'+(CD.cfgPor&&CD.cfgPor.por?' por '+CD.cfgPor.por:'')+'.','w');
       var X=C.vigentes(cfg,fecha);if(X.length)log.msg('🚫 Exclusiones vigentes: '+X.length+'.');
       var cx=await contexto(log),ctx=cx.ctx;
+      var vtas=await ventasDelDia(ctx,log);
       var H=await historial(ctx,fecha,log);
       log.msg('🧩 Armando el día '+fecha+' con los reportes…');await pausa();
       var A=C.armar(CD.D,cfg,fecha,H);
@@ -234,7 +293,7 @@
         // Control: el mismo cálculo de prueba con el Detalle que guardó producción. Mide cuánto cambia solo por correrlo hoy.
         if(det.length){ctx.primeraEx=pex;var fp=filasProd(det);primerasExistencias(ctx,fp,fecha);cCtl=C.compararCalculo(P.calcularDia(fecha,fp,ctx),foto);}
       }else log.msg('ℹ️ Producción no tiene cálculo publicado del '+fecha+': se compara solo lo que trae el Detalle.','w');
-      CD.res={fecha:fecha,A:A,cmp:cmp,cc:cc,cCtl:cCtl,resN:resN,cfg:cfg,archivos:JSON.parse(JSON.stringify(CD.arch))};
+      CD.res={canc:H.canc?{lineas:H.canc.lineas,folios:H.canc.folios.size,cant:Math.round(H.canc.cant),lineas0107:H.canc.folios0107}:null,fecha:fecha,A:A,cmp:cmp,cc:cc,cCtl:cCtl,resN:resN,cfg:cfg,archivos:JSON.parse(JSON.stringify(CD.arch)),vtas:vtas};
       pintarRes();
       await guardarDia(log);
       log.msg('🎉 Listo. Nada se guardó en las tablas de producción.');
@@ -247,6 +306,7 @@
     Object.keys(R.archivos).forEach(function(k){o.archivos[k]={nombre:R.archivos[k].nombre,fecha:R.archivos[k].fecha,n:R.archivos[k].n};});
     if(R.cmp){o.prod=R.cmp.prod;o.ambos=R.cmp.ambos;o.soloNueva=R.cmp.soloNueva.length;o.soloProd=R.cmp.soloProd.length;Object.keys(R.cmp.campos).forEach(function(k){o.campos[k]=R.cmp.campos[k].distintas;});}
     if(R.cc)o.calculo={ambos:R.cc.ambos,estatus:R.cc.est,sugerencia:R.cc.sug,demanda:R.cc.dem};
+    o.ventas=R.vtas||{};o.entradasCanceladas=R.canc;
     if(R.cCtl)o.control={ambos:R.cCtl.ambos,estatus:R.cCtl.est,sugerencia:R.cCtl.sug,demanda:R.cCtl.dem};
     return o;
   }
@@ -258,7 +318,8 @@
     var R=CD.res,h='';$('cd-res-card').style.display='block';
     h+='<div class="kpis"><div class="kpi"><b>'+F(R.A.filas.length)+'</b><span>claves armadas con los reportes</span></div>';
     if(R.cmp)h+='<div class="kpi"><b>'+F(R.cmp.prod)+'</b><span>claves en el Excel maestro de producción</span></div><div class="kpi"><b>'+F(R.cmp.soloNueva.length)+' / '+F(R.cmp.soloProd.length)+'</b><span>solo en la carga nueva / solo en producción</span></div>';
-    h+='<div class="kpi"><b>'+F(R.A.sinCompra.length)+'</b><span>claves SIN COMPRA</span></div></div>';
+    h+='<div class="kpi"><b>'+F(R.A.sinCompra.length)+'</b><span>claves SIN COMPRA</span></div>'+(R.canc&&R.canc.folios?'<div class="kpi"><b>'+F(R.canc.lineas)+'</b><span>líneas de entradas canceladas que hoy cuenta producción ('+F(R.canc.folios)+' folios)</span></div>':'')+'</div>';
+    var VV=Object.keys(R.vtas||{});if(VV.length){h+='<h3>Ventas del mes en curso (acumulado diario)</h3><div class="scroll"><table><thead><tr><th>Empresa</th><th>Corte</th><th>Acumulado del mes</th><th>Venta del día</th><th>Días</th><th>Claves con venta</th><th>Guardado</th></tr></thead><tbody>'+VV.map(function(e){var o=R.vtas[e];return'<tr><td>'+(e==='MF'?'Mas Ferre':e==='MAYOREO'?'Mayoreo':'SANVER')+'</td><td>'+E(o.corte)+'</td><td>'+F(Math.round(o.total))+'</td><td>'+(o.dia!=null?F(Math.round(o.dia)):'—')+'</td><td>'+(o.dias||'—')+'</td><td>'+(o.conVenta!=null?F(o.conVenta):'—')+'</td><td>'+(o.guardado?'Sí':'No')+'</td></tr>';}).join('')+'</tbody></table></div><p class="d">El cálculo de prueba usó este acumulado como venta del mes en curso, en lugar de lo que traía la plantilla mensual. Si la venta es de varios días es porque no se cargó algún día intermedio.</p>';}
     if(R.cmp){
       h+='<h3>Lo que trae el Detalle: carga nueva contra Excel maestro del '+R.fecha+'</h3><div class="scroll"><table><thead><tr><th>Dato</th><th>Iguales</th><th>Distintas</th><th>% igual</th><th>Ejemplos</th></tr></thead><tbody>';
       Object.keys(R.cmp.campos).forEach(function(k){var x=R.cmp.campos[k];h+='<tr><td>'+E(x.nombre)+'</td><td>'+F(x.iguales)+'</td><td'+(x.distintas?' class="ag"':'')+'>'+F(x.distintas)+'</td><td>'+pct(x.iguales,R.cmp.ambos)+'</td><td class="txt">'+x.det.slice(0,4).map(function(d){return E(d.clave)+': '+E(d.nueva)+' vs '+E(d.prod);}).join(' · ')+'</td></tr>';});

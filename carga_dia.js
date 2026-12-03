@@ -18,10 +18,16 @@
       req:['FOLIO','SUCURSAL','PROVEEDOR','ESTATUS','BACK ORDER']},
     {id:'rp0116',frec:'diario',reporte:'RP01-16 Productos Incluidos en una OC Aplicada',cubre:'Lo pendiente de cada OC por clave (el BO)',
       req:['FOLIO OC','CLAVE','PZASXUNI','CANTIDAD PED','CANTIDAD PEND']},
+    {id:'rp0124',frec:'diario',reporte:'RP01-24 Historial de Recibo de Mercancía (detallado)',cubre:'Estatus de cada folio de entrada (aplicado, costeado, liquidado, cancelado) para no contar entradas canceladas',
+      req:['FOLIO DE ENTRADA','ESTATUS','CANTIDAD RECIBIDA','FOLIO ORD COM']},
     {id:'rp0107',frec:'diario',reporte:'RP01-07 Compras por ID',cubre:'Entradas al CEDI (fecha y cantidad recibida por OC)',
       req:['FOLIO','FECHA REC','FOLIO OC','CLAVE','CANT REC']},
     {id:'tiempos',frec:'cuando cambie',reporte:'Tiempos de entrega y niveles de inventario',cubre:'Tiempo de entrega, meses objetivo, rotación y ABC de cada clave',
       req:['ID','TIEMPO DE ENTREGA NUEVO','PEDIDO MAXIMO NUEVO (MESES DE INVENTARIO)','CLASIFICACION NUEVA','CLASIFICACION ABC NUEVA']},
+    {id:'rp0224',frec:'diario',reporte:'RP02-24 Ventas Netas por Artículo',cubre:'Venta acumulada del mes (del día 1 a ayer) por clave; se sube una vez filtrado a SANVER y otra a Mayoreo',
+      req:['CLAVE','VENTAUNI','DEV UNI','VN UNI']},
+    {id:'mfacum',frec:'diario',reporte:'Venta acumulada Mas Ferre (plantilla)',cubre:'Venta acumulada del mes (del día 1 a ayer) por sucursal y clave de las tiendas Mas Ferre',
+      req:['FECHA CORTE','SUCURSAL','CLAVE','VENTA ACUMULADA']},
     {id:'rp0609',frec:'semanal',reporte:'RP06-09 Productos por Estructura Comercial',cubre:'Comprador asignado, grupo, subgrupo y sub-sub-grupo, estatus',
       req:['CLAVE','GRUPO','SUB SUBGRUPO','ESTATUS COMPRA','COMPRADOR']}
   ];
@@ -40,6 +46,7 @@
     rotTrasCompra:'tiempos',// rotación de una clave que ya tuvo compra: 'tiempos' = la del archivo · 'nuevos' = NUEVOS los primeros días
     diasNuevos:90,
     comprador:'rp0609',     // de dónde sale el comprador: 'rp0609' o 'tiempos'
+    entradasFuera:['CANCELADO'], // estatus de folio de entrada (RP01-24) que no cuentan como entrada
     exclusiones:[]          // [{tipo:'clave'|'oc'|'indicadores', valor, motivo, desde, hasta, por, en}]
   };
   C.cfg=function(v){var o=JSON.parse(JSON.stringify(C.CFG_DEF));if(v&&typeof v==='object')Object.keys(o).forEach(function(k){if(v[k]!==undefined)o[k]=v[k];});return o;};
@@ -106,6 +113,15 @@
       L.push({folio_rec:P.clave(r[iR])||0,folio_oc:oc,clave:k,fecha:f,cantidad:q});if(!desde||f<desde)desde=f;if(!hasta||f>hasta)hasta=f;}
     return{entradas:L,n:L.length,desde:desde,hasta:hasta};
   };
+  C.leer.rp0124=function(aoa,h){
+    var c=function(n){return col(h,n);},iF=c('FOLIO DE ENTRADA'),iE=c('ESTATUS'),iO=c('FOLIO ORD COM'),iD=c('FECHA RECIBO');
+    var m=new Map(),n=0,est={};
+    for(var i=h.fila+1;i<aoa.length;i++){var r=aoa[i]||[];var f=P.clave(r[iF]);if(f==null)continue;n++;var e=N(r[iE]);
+      if(!m.has(f)){m.set(f,{folio:f,estatus:e,oc:P.clave(r[iO]),fecha:iD>=0?P.fecha(r[iD]):null});est[e]=(est[e]||0)+1;}}
+    // Periodo que imprime el título: «Periodo: <desde> Al <hasta>»
+    var desde=null,hasta=null;for(var i2=0;i2<h.fila;i2++){var rr=aoa[i2]||[];if(rr.some(function(x){return/PERIODO/.test(N(x));})){var fs=rr.map(function(x){return P.fecha(x);}).filter(Boolean);desde=fs[0]||null;hasta=fs[1]||null;}}
+    return{folios:m,n:m.size,lineas:n,estatus:est,desde:desde,hasta:hasta};
+  };
   C.leer.tiempos=function(aoa,h){
     var c=function(n){return col(h,n);},iK=c('ID'),iTE=c('TIEMPO DE ENTREGA NUEVO'),iOB=c('PEDIDO MAXIMO NUEVO (MESES DE INVENTARIO)'),iR=c('CLASIFICACION NUEVA'),iA=c('CLASIFICACION ABC NUEVA'),iC=c('COMPRADOR'),iD=c('DESCRIPCION');
     var m=new Map(),dup=[];
@@ -121,19 +137,49 @@
     return{claves:m,n:m.size};
   };
 
+  C.leer.rp0224=function(aoa,h){
+    var c=function(n){return col(h,n);},iK=c('CLAVE'),iV=c('VN UNI'),iU=c('UNIDAD MIN');
+    var m=new Map();
+    for(var i=h.fila+1;i<aoa.length;i++){var r=aoa[i]||[];var k=P.clave(r[iK]);if(k==null)continue;var v=P.num(r[iV])||0;m.set(k,(m.get(k)||0)+v);}
+    return{acum:m,n:m.size,total:[...m.values()].reduce(function(a,b){return a+b;},0)};
+  };
+  C.leer.mfacum=function(aoa,h){
+    var c=function(n){return col(h,n);},iF=c('FECHA CORTE'),iS=c('SUCURSAL'),iK=c('CLAVE'),iU=c('UNIDAD BVENTA'),iV=c('VENTA ACUMULADA');
+    var m=new Map(),suc=[],fechas={};
+    for(var i=h.fila+1;i<aoa.length;i++){var r=aoa[i]||[];var k=P.clave(r[iK]);if(k==null)continue;var v=P.num(r[iV])||0,f=P.fecha(r[iF]),s=N(r[iS]);
+      if(f)fechas[f]=(fechas[f]||0)+1;m.set(k,(m.get(k)||0)+v);suc.push({sucursal:s,clave:k,unidad:iU>=0?N(r[iU]):'',acumulado:v});}
+    var fs=Object.keys(fechas).sort();
+    return{acum:m,suc:suc,n:m.size,total:[...m.values()].reduce(function(a,b){return a+b;},0),corte:fs.length?fs[fs.length-1]:null,variasFechas:fs.length>1?fs:null};
+  };
+  // Día del corte de un acumulado «del día 1 a ayer»: el día anterior a la consulta
+  C.corteDeConsulta=function(f){if(!f)return null;var d=new Date(f+'T12:00:00');d.setDate(d.getDate()-1);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');};
+  // Venta del día por diferencia de acumulados del mismo mes. prev = {corte, acum:Map} o null.
+  // Si el corte anterior es de otro mes (o no hay), el acumulado de hoy cuenta desde el día 1: dias = días del mes hasta el corte.
+  C.diferencias=function(corte,acum,prev){
+    var mismoMes=prev&&prev.corte&&prev.corte.slice(0,7)===corte.slice(0,7)&&prev.corte<corte;
+    var dias=mismoMes?Math.round((new Date(corte+'T12:00:00')-new Date(prev.corte+'T12:00:00'))/864e5):Number(corte.slice(8,10));
+    var out=[],ks=new Set([...acum.keys()].concat(mismoMes?[...prev.acum.keys()]:[]));
+    ks.forEach(function(k){var v=(acum.get(k)||0)-(mismoMes?(prev.acum.get(k)||0):0);v=Math.round(v*10000)/10000;if(Math.abs(v)>1e-9)out.push({clave:k,venta:v,dias:dias});});
+    return{filas:out,dias:dias,desde:mismoMes?prev.corte:null};
+  };
+
   // Para guardar en la base los reportes periódicos (solo lo que usa el cálculo) y volverlos a leer
   C.compactar=function(id,d){
     if(id==='tiempos')return[...d.claves.values()].map(function(x){return[x.clave,x.te,x.obj,x.rot,x.abc,x.comp];});
+    if(id==='rp0124')return[...d.folios.values()].map(function(x){return[x.folio,x.estatus,x.oc,x.fecha];});
     if(id==='rp0609')return[...d.claves.values()].filter(function(x){return x.estC!=='BAJA';}).map(function(x){return[x.clave,x.comp,x.grupo,x.subgrupo,x.subsub,x.estC,x.estV];});
     return null;
   };
   C.expandir=function(id,rows){
     var m=new Map();
     if(id==='tiempos')(rows||[]).forEach(function(r){m.set(Number(r[0]),{clave:Number(r[0]),te:r[1],obj:r[2],rot:r[3]||'',abc:r[4]||'',comp:r[5]||''});});
+    if(id==='rp0124'){(rows||[]).forEach(function(r){m.set(Number(r[0]),{folio:Number(r[0]),estatus:r[1]||'',oc:r[2],fecha:r[3]||null});});return{folios:m,n:m.size};}
     if(id==='rp0609')(rows||[]).forEach(function(r){m.set(Number(r[0]),{clave:Number(r[0]),comp:r[1]||'',grupo:r[2]||'',subgrupo:r[3]||'',subsub:r[4]||'',estC:r[5]||'',estV:r[6]||''});});
     return{claves:m,n:m.size};
   };
 
+  C.fusionarEntradas=function(viejo,nuevo){var m=new Map(viejo?viejo.folios:[]);(nuevo?nuevo.folios:new Map()).forEach(function(v,k){m.set(k,v);});return{folios:m,n:m.size};};
+  C.foliosFuera=function(d,cfg){var fx=new Set((C.cfg(cfg).entradasFuera||[]).map(N)),s=new Set();if(d)d.folios.forEach(function(v,k){if(fx.has(v.estatus))s.add(k);});return s;};
   // ── Exclusiones vigentes en una fecha ──
   C.vigentes=function(cfg,fecha){
     return(cfg.exclusiones||[]).filter(function(x){return x&&x.valor!=null&&String(x.valor).trim()!==''&&(!x.desde||x.desde<=fecha)&&(!x.hasta||x.hasta>=fecha);});

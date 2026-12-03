@@ -75,10 +75,10 @@ tr.prod td{color:#4a5672}
   <div class="note">Esta página solo escribe en las tablas <b>plan_</b>. No modifica el portal actual ni sus tablas. Cada carga se puede repetir: sobrescribe, no duplica.</div>
 
   <h2 class="secc">Carga del día con los reportes del sistema <small style="color:var(--tx2);font-weight:400">· solo en el ambiente de prueba, para comparar contra producción</small></h2>
-  <div class="note" id="cd-sql" style="display:none">Para guardar las variables, los reportes periódicos y el historial de comparaciones, corre <b>lab_tablas_07.sql</b> en Supabase (proyecto «Portal de operaciones compras»). Sin esas tablas todo funciona, pero solo dura mientras la página esté abierta.</div>
+  <div class="note" id="cd-sql" style="display:none">Para guardar las variables, los reportes periódicos, el historial de comparaciones y las ventas diarias, corre <b>lab_tablas_07.sql</b> y <b>lab_tablas_08.sql</b> en Supabase (proyecto «Portal de operaciones compras»). Sin esas tablas todo funciona, pero solo dura mientras la página esté abierta.</div>
   <div class="card" style="border:2px solid var(--navy2)">
     <h2><span class="n">📅</span>Cargas diarias <small style="color:var(--tx2);font-weight:400">· todos los días, una vez</small></h2>
-    <p class="d">Los reportes tal como salen del sistema, sin armar el Excel maestro. Arrástralos juntos aquí (también los periódicos si toca): el portal reconoce cada uno por sus columnas, el nombre del archivo no importa. Si subes otra vez un reporte, reemplaza al anterior.</p>
+    <p class="d">Los reportes tal como salen del sistema, sin armar el Excel maestro. Arrástralos juntos aquí (también los periódicos si toca): el portal reconoce cada uno por sus columnas, el nombre del archivo no importa. Si subes otra vez un reporte, reemplaza al anterior. Las ventas acumuladas van <b>del día 1 del mes a ayer</b>, sin el día de hoy; la venta de cada día sale por diferencia contra la carga anterior. <a href="#" onclick="cdPlantillaMF();return false">Descargar plantilla de venta acumulada Mas Ferre</a>.</p>
     <div class="drop" id="cd-drop">Arrastra aquí los reportes o <label>elige los archivos<input type="file" id="cd-files" multiple accept=".xlsx,.xls,.xlsm,.csv" onchange="cdArchivos(this.files);this.value=''"></label></div>
     <div class="scroll" style="max-height:none"><table class="cdt"><thead><tr><th>Reporte</th><th>Qué cubre</th><th>Archivo</th><th>Estado</th></tr></thead><tbody id="cd-dia"></tbody></table></div>
     <div class="row" style="margin-top:12px"><label class="d"><b>Fecha del corte</b></label><input type="date" id="cd-fecha" onchange="this.dataset.manual=1" style="padding:7px 9px;border:1.5px solid #c9d4f0;border-radius:8px"><button onclick="cdProcesar()">Procesar y comparar con producción</button></div>
@@ -1405,8 +1405,8 @@ async function resumen(){
   }catch(e){cont.innerHTML='<p class="note">❌ '+e.message+'</p>';}
 }
 </script>
-<script src="carga_dia.js?v=20261203a" charset="utf-8"></script>
-<script src="carga_dia_ui.js?v=20261203c" charset="utf-8"></script>
+<script src="carga_dia.js?v=20261203e" charset="utf-8"></script>
+<script src="carga_dia_ui.js?v=20261203e" charset="utf-8"></script>
 <script>
 (function(){var d=document.getElementById('cd-drop');if(!d)return;
   ['dragenter','dragover'].forEach(function(e){d.addEventListener(e,function(ev){ev.preventDefault();d.classList.add('sobre');});});
