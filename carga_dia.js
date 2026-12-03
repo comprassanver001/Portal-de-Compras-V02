@@ -1,0 +1,245 @@
+// Portal de Compras V2 · AMBIENTE DE PRUEBAS · Carga del día con los reportes del sistema (dic-2026)
+// Arma lo que hoy trae la hoja Detalle del Excel maestro con los reportes tal como salen del sistema:
+//   RP03-08 (existencia, estatus, grupo, unidades) · RP01-23 y RP01-16 (OCs y BO) · RP01-07 (entradas)
+//   Tiempos de entrega y niveles de inventario (tiempo de entrega, objetivo, rotación y ABC) · RP06-09 (comprador)
+// y lo compara contra lo que el portal de producción guardó del Excel maestro ese mismo día.
+// Funciones puras: reciben tablas (arreglo de filas) y no tocan la base. Necesitan P (plan_logica.js).
+(function(raiz){
+  'use strict';
+  var P=raiz.P;
+  var C=raiz.CDIA={};
+  var N=function(s){return P.norm(s);};
+
+  // ── Reportes que reconoce, por sus columnas (el nombre del archivo no importa) ──
+  C.TIPOS=[
+    {id:'rp0308',frec:'diario',reporte:'RP03-08 Existencias con Todas las Unidades',cubre:'Existencia del CEDI, estatus de compra y de venta, grupo, unidades y factores, claves nuevas',
+      req:['IDARTICULO','ESTATUS_COMPRA','EXIUNIMIN','PZASXUNIDAD_MINIMA']},
+    {id:'rp0123',frec:'diario',reporte:'RP01-23 Órdenes de Compra',cubre:'OCs: estatus, sucursal, proveedor y observaciones (entregas directas)',
+      req:['FOLIO','SUCURSAL','PROVEEDOR','ESTATUS','BACK ORDER']},
+    {id:'rp0116',frec:'diario',reporte:'RP01-16 Productos Incluidos en una OC Aplicada',cubre:'Lo pendiente de cada OC por clave (el BO)',
+      req:['FOLIO OC','CLAVE','PZASXUNI','CANTIDAD PED','CANTIDAD PEND']},
+    {id:'rp0107',frec:'diario',reporte:'RP01-07 Compras por ID',cubre:'Entradas al CEDI (fecha y cantidad recibida por OC)',
+      req:['FOLIO','FECHA REC','FOLIO OC','CLAVE','CANT REC']},
+    {id:'tiempos',frec:'cuando cambie',reporte:'Tiempos de entrega y niveles de inventario',cubre:'Tiempo de entrega, meses objetivo, rotación y ABC de cada clave',
+      req:['ID','TIEMPO DE ENTREGA NUEVO','PEDIDO MAXIMO NUEVO (MESES DE INVENTARIO)','CLASIFICACION NUEVA','CLASIFICACION ABC NUEVA']},
+    {id:'rp0609',frec:'semanal',reporte:'RP06-09 Productos por Estructura Comercial',cubre:'Comprador asignado, grupo, subgrupo y sub-sub-grupo, estatus',
+      req:['CLAVE','GRUPO','SUB SUBGRUPO','ESTATUS COMPRA','COMPRADOR']}
+  ];
+  C.tipo=function(id){return C.TIPOS.filter(function(t){return t.id===id;})[0]||null;};
+
+  // Variables de la carga (las mismas que hoy reproduce el Excel maestro; se cambian en Admin)
+  C.CFG_DEF={
+    estatus:['L+','LS','PRUEBA','INSUMO PRODUCCION'],  // estatus de compra (RP03-08) que entran al cálculo
+    soloTiempos:true,       // solo claves que vienen en el archivo de tiempos
+    exMin1:true,            // existencia negativa o menor a 1 = 0
+    exEntero:true,          // existencia redondeada al entero como el Detalle (los .5 al número par)
+    sucursales:['SANVER'],  // sucursal de las OCs del RP01-23
+    provFueraBO:[],         // proveedores cuyas OCs no cuentan en el BO (p. ej. OTROS INGRESOS)
+    edEnBO:true,            // las OCs de entrega directa cuentan en el BO (como el Detalle; el cálculo ya las separa)
+    sinCompra:true,         // SIN COMPRA lo calcula el portal con su historial (OCs, entradas, compras ED, existencia, BO y venta)
+    rotTrasCompra:'tiempos',// rotación de una clave que ya tuvo compra: 'tiempos' = la del archivo · 'nuevos' = NUEVOS los primeros días
+    diasNuevos:90,
+    comprador:'rp0609',     // de dónde sale el comprador: 'rp0609' o 'tiempos'
+    exclusiones:[]          // [{tipo:'clave'|'oc'|'indicadores', valor, motivo, desde, hasta, por, en}]
+  };
+  C.cfg=function(v){var o=JSON.parse(JSON.stringify(C.CFG_DEF));if(v&&typeof v==='object')Object.keys(o).forEach(function(k){if(v[k]!==undefined)o[k]=v[k];});return o;};
+
+  // ── Encabezados: busca la fila con todas las columnas requeridas (los reportes traen 10-15 filas de título) ──
+  C.encabezado=function(aoa,req){
+    var rq=req.map(N);
+    for(var i=0;i<Math.min(40,aoa.length);i++){
+      var f=(aoa[i]||[]).map(N);
+      if(rq.every(function(r){return f.indexOf(r)>=0;})){var idx={};rq.forEach(function(r,j){idx[req[j]]=f.indexOf(r);});return{fila:i,idx:idx,cols:f};}
+    }
+    return null;
+  };
+  // Fecha de consulta que imprime el reporte en el título (si la trae)
+  C.fechaConsulta=function(aoa,hasta){
+    for(var i=0;i<Math.min(hasta||15,aoa.length);i++){var r=aoa[i]||[];
+      for(var j=0;j<r.length;j++){if(/FECHA DE CONSULTA/.test(N(r[j]))){for(var k=j+1;k<r.length;k++){var f=P.fecha(r[k]);if(f)return f;}var g=aoa[i+1]&&P.fecha((aoa[i+1]||[]).filter(function(x){return x!==''&&x!=null;})[0]);if(g)return g;}}}
+    return null;
+  };
+  // Reconoce qué reporte es una hoja. Devuelve {id, h} o null
+  C.reconocer=function(aoa){
+    for(var t=0;t<C.TIPOS.length;t++){var h=C.encabezado(aoa,C.TIPOS[t].req);if(h)return{id:C.TIPOS[t].id,h:h};}
+    return null;
+  };
+
+  var txt=function(v){return v==null?'':String(v).trim();};
+  // Redondeo al entero como el Excel maestro: los .5 van al número par (120.5 → 120, 121.5 → 122)
+  C.redondeo=function(x){var f=Math.floor(x),d=x-f;if(Math.abs(d-0.5)<1e-9)return f%2===0?f:f+1;return Math.round(x);};
+  var col=function(h,n){return h.cols.indexOf(N(n));};
+
+  // ── Lectura de cada reporte ──
+  C.leer={};
+  C.leer.rp0308=function(aoa,h){
+    var c=function(n){return col(h,n);},iK=c('IDARTICULO'),iD=c('DESCRIPCION'),iM=c('MARCA'),iG=c('GRUPO'),iS=c('SUBGRUPO'),iSS=c('SUB_SUBGRUPO'),iA=c('FECHA_ALTA'),
+      iEC=c('ESTATUS_COMPRA'),iEV=c('ESTATUS_VTA'),iUC=c('UNIDAD_COMPRA'),iPC=c('PZASXUNI_COMPRA'),iUM=c('UNIDAD_MINIMA'),iPM=c('PZASXUNIDAD_MINIMA'),iX=c('EXIUNIMIN'),iCo=c('COSTOUC_BM');
+    var m=new Map();
+    for(var i=h.fila+1;i<aoa.length;i++){var r=aoa[i]||[];var k=P.clave(r[iK]);if(k==null)continue;
+      m.set(k,{clave:k,desc:txt(r[iD]),marca:txt(r[iM]),grupo:txt(r[iG]),subgrupo:txt(r[iS]),subsub:txt(r[iSS]),alta:iA>=0?P.fecha(r[iA]):null,
+        estC:N(r[iEC]),estV:iEV>=0?N(r[iEV]):'',ucomp:iUC>=0?N(r[iUC]):'',pzComp:iPC>=0?P.num(r[iPC]):null,umin:iUM>=0?N(r[iUM]):'',pzMin:P.num(r[iPM]),
+        ex:P.num(r[iX]),costo:iCo>=0?P.num(r[iCo]):null});}
+    return{claves:m,n:m.size};
+  };
+  C.leer.rp0123=function(aoa,h){
+    var c=function(n){return col(h,n);},iF=c('FOLIO'),iS=c('SUCURSAL'),iD=c('FECHA'),iP=c('PROVEEDOR'),iO=c('OBSERVACIONES'),iE=c('ESTATUS'),iB=c('BACK ORDER'),iC=c('COMPRADOR CAPTURO'),iE2=c('ESTADO OC'),iC2=c('COMPRADOR'),iFE=c('FECHA ENTREGA');
+    var m=new Map();
+    for(var i=h.fila+1;i<aoa.length;i++){var r=aoa[i]||[];var f=P.clave(r[iF]);if(f==null)continue;
+      m.set(f,{folio:f,suc:N(r[iS]),fecha:iD>=0?P.fecha(r[iD]):null,prov:txt(r[iP]),obs:iO>=0?txt(r[iO]):'',estatus:N(r[iE]),bo:N(r[iB]),
+        capturo:iC>=0?txt(r[iC]):'',comprador:iC2>=0?N(r[iC2]):'',estado:iE2>=0?N(r[iE2]):'',entrega:iFE>=0?P.fecha(r[iFE]):null});}
+    return{ocs:m,n:m.size};
+  };
+  C.leer.rp0116=function(aoa,h){
+    var c=function(n){return col(h,n);},iF=c('FOLIO OC'),iD=c('FECHA OC'),iP=c('PROVEEDOR'),iK=c('CLAVE'),iDe=c('DESCRIPCION'),iM=c('MARCA'),iU=c('UNIDAD'),iCo=c('CONTENIDO'),
+      iZ=c('PZASXUNI'),iPe=c('CANTIDAD PED'),iPn=c('CANTIDAD PEND'),iB=c('BACKORDER'),iFE=c('FECHA ENTREGA');
+    var L=[];
+    for(var i=h.fila+1;i<aoa.length;i++){var r=aoa[i]||[];var f=P.clave(r[iF]),k=P.clave(r[iK]);if(f==null||k==null)continue;
+      L.push({folio:f,fecha:iD>=0?P.fecha(r[iD]):null,prov:iP>=0?txt(r[iP]):'',clave:k,desc:iDe>=0?txt(r[iDe]):'',marca:iM>=0?txt(r[iM]):'',unidad:iU>=0?N(r[iU]):'',contenido:iCo>=0?txt(r[iCo]):'',
+        pz:P.num(r[iZ]),ped:P.num(r[iPe])||0,pend:P.num(r[iPn])||0,backorder:iB>=0?P.num(r[iB]):null,entrega:iFE>=0?P.fecha(r[iFE]):null});}
+    return{lineas:L,n:L.length};
+  };
+  C.leer.rp0107=function(aoa,h){
+    var c=function(n){return col(h,n);},iR=c('FOLIO'),iD=c('FECHA REC'),iO=c('FOLIO OC'),iK=c('CLAVE'),iQ=c('CANT REC');
+    var L=[],desde=null,hasta=null;
+    for(var i=h.fila+1;i<aoa.length;i++){var r=aoa[i]||[];var oc=P.clave(r[iO]),k=P.clave(r[iK]),f=P.fecha(r[iD]),q=P.num(r[iQ]);if(oc==null||k==null||!f||q==null)continue;
+      L.push({folio_rec:P.clave(r[iR])||0,folio_oc:oc,clave:k,fecha:f,cantidad:q});if(!desde||f<desde)desde=f;if(!hasta||f>hasta)hasta=f;}
+    return{entradas:L,n:L.length,desde:desde,hasta:hasta};
+  };
+  C.leer.tiempos=function(aoa,h){
+    var c=function(n){return col(h,n);},iK=c('ID'),iTE=c('TIEMPO DE ENTREGA NUEVO'),iOB=c('PEDIDO MAXIMO NUEVO (MESES DE INVENTARIO)'),iR=c('CLASIFICACION NUEVA'),iA=c('CLASIFICACION ABC NUEVA'),iC=c('COMPRADOR'),iD=c('DESCRIPCION');
+    var m=new Map(),dup=[];
+    for(var i=h.fila+1;i<aoa.length;i++){var r=aoa[i]||[];var k=P.clave(r[iK]);if(k==null)continue;if(m.has(k))dup.push(k);
+      m.set(k,{clave:k,te:P.num(r[iTE]),obj:P.num(r[iOB]),rot:txt(r[iR]),abc:txt(r[iA]),comp:iC>=0?N(r[iC]):'',desc:iD>=0?txt(r[iD]):''});}
+    return{claves:m,n:m.size,duplicadas:dup};
+  };
+  C.leer.rp0609=function(aoa,h){
+    var c=function(n){return col(h,n);},iK=c('CLAVE'),iG=c('GRUPO'),iS=c('SUBGRUPO'),iSS=c('SUB SUBGRUPO'),iEV=c('ESTATUS VTA'),iEC=c('ESTATUS COMPRA'),iC=c('COMPRADOR');
+    var m=new Map();
+    for(var i=h.fila+1;i<aoa.length;i++){var r=aoa[i]||[];var k=P.clave(r[iK]);if(k==null)continue;
+      m.set(k,{clave:k,grupo:txt(r[iG]),subgrupo:iS>=0?txt(r[iS]):'',subsub:txt(r[iSS]),estV:iEV>=0?N(r[iEV]):'',estC:N(r[iEC]),comp:N(r[iC])});}
+    return{claves:m,n:m.size};
+  };
+
+  // Para guardar en la base los reportes periódicos (solo lo que usa el cálculo) y volverlos a leer
+  C.compactar=function(id,d){
+    if(id==='tiempos')return[...d.claves.values()].map(function(x){return[x.clave,x.te,x.obj,x.rot,x.abc,x.comp];});
+    if(id==='rp0609')return[...d.claves.values()].filter(function(x){return x.estC!=='BAJA';}).map(function(x){return[x.clave,x.comp,x.grupo,x.subgrupo,x.subsub,x.estC,x.estV];});
+    return null;
+  };
+  C.expandir=function(id,rows){
+    var m=new Map();
+    if(id==='tiempos')(rows||[]).forEach(function(r){m.set(Number(r[0]),{clave:Number(r[0]),te:r[1],obj:r[2],rot:r[3]||'',abc:r[4]||'',comp:r[5]||''});});
+    if(id==='rp0609')(rows||[]).forEach(function(r){m.set(Number(r[0]),{clave:Number(r[0]),comp:r[1]||'',grupo:r[2]||'',subgrupo:r[3]||'',subsub:r[4]||'',estC:r[5]||'',estV:r[6]||''});});
+    return{claves:m,n:m.size};
+  };
+
+  // ── Exclusiones vigentes en una fecha ──
+  C.vigentes=function(cfg,fecha){
+    return(cfg.exclusiones||[]).filter(function(x){return x&&x.valor!=null&&String(x.valor).trim()!==''&&(!x.desde||x.desde<=fecha)&&(!x.hasta||x.hasta>=fecha);});
+  };
+
+  // Estado de la OC (como la columna «Estado OC» del Excel maestro): con el Estatus del RP01-23 y lo pendiente contra lo pedido del RP01-16
+  C.estadoOC=function(enc,lineas){
+    if(enc&&enc.estatus&&enc.estatus!=='APLICADO')return'PENDIENTE APLICAR';
+    if(!lineas||!lineas.length)return'RECIBIDO TOTALMENTE';
+    var ped=0,pend=0;lineas.forEach(function(l){ped+=l.ped;pend+=l.pend;});
+    return Math.abs(ped-pend)<1e-6?'PENDIENTE RECIBIR':'RECIBIDO PARCIALMENTE';
+  };
+
+  // ── Arma el día: D = {rp0308, rp0123, rp0116, rp0107, tiempos, rp0609} ya leídos · H = historial de compras (para SIN COMPRA)
+  // H = {oc:Set, ent:Set, ed:Set, venta:Set, primera:Map clave→fecha} (lo trae la página de la base)
+  C.armar=function(D,cfg,fecha,H){
+    cfg=C.cfg(cfg);H=H||{};
+    var av=[],X=C.vigentes(cfg,fecha);
+    var exClave=new Set(X.filter(function(x){return x.tipo==='clave';}).map(function(x){return Number(x.valor);}));
+    var exOC=new Set(X.filter(function(x){return x.tipo==='oc';}).map(function(x){return Number(x.valor);}));
+    var exInd=new Set(X.filter(function(x){return x.tipo==='indicadores';}).map(function(x){return Number(x.valor);}));
+    var R=D.rp0308.claves,T=D.tiempos?D.tiempos.claves:new Map(),E=D.rp0609?D.rp0609.claves:new Map(),ENC=D.rp0123?D.rp0123.ocs:new Map();
+    var est=new Set((cfg.estatus||[]).map(N)),suc=new Set((cfg.sucursales||[]).map(N)),provX=(cfg.provFueraBO||[]).map(N).filter(Boolean);
+    // BO por clave: Σ pendiente × (piezas por unidad de compra ÷ piezas por unidad mínima) del RP03-08
+    var bo=new Map(),boInfo={lineas:0,fueraSuc:0,fueraCanc:0,fueraProv:0,fueraED:0,fueraOC:0,sinEnc:0},porFolio=new Map();
+    (D.rp0116?D.rp0116.lineas:[]).forEach(function(l){(porFolio.get(l.folio)||porFolio.set(l.folio,[]).get(l.folio)).push(l);});
+    (D.rp0116?D.rp0116.lineas:[]).forEach(function(l){
+      if(!(l.pend>0))return;var e=ENC.get(l.folio);
+      if(e){if(suc.size&&!suc.has(e.suc)){boInfo.fueraSuc++;return;}if(e.estatus==='CANCELADO'){boInfo.fueraCanc++;return;}}else boInfo.sinEnc++;
+      var prov=N(l.prov||(e&&e.prov));if(provX.some(function(p){return prov===p;})){boInfo.fueraProv++;return;}
+      if(exOC.has(l.folio)){boInfo.fueraOC++;return;}
+      if(!cfg.edEnBO&&e&&P.destinoED&&P.destinoED(e.obs)){boInfo.fueraED++;return;}
+      var u=R.get(l.clave),f=u&&u.pzComp>0&&u.pzMin>0?u.pzComp/u.pzMin:1;
+      bo.set(l.clave,(bo.get(l.clave)||0)+l.pend*f);boInfo.lineas++;
+    });
+    var filas=[],sc=[],fuera={estatus:0,tiempos:0,excluida:0};
+    R.forEach(function(u,k){
+      if(est.size&&!est.has(u.estC)){fuera.estatus++;return;}
+      var t=T.get(k);if(cfg.soloTiempos&&!t){fuera.tiempos++;return;}
+      if(exClave.has(k)){fuera.excluida++;return;}
+      var e=E.get(k);
+      var ex=u.ex==null?0:u.ex;if(cfg.exMin1&&ex<1)ex=0;if(cfg.exEntero)ex=C.redondeo(ex);
+      var b=Math.round((bo.get(k)||0)*1000)/1000;
+      var rot=t?t.rot:'',motivo='';
+      if(cfg.sinCompra){
+        var compro=(H.oc&&H.oc.has(k))||(H.ent&&H.ent.has(k))||(H.ed&&H.ed.has(k))||ex>0||b>0||(H.venta&&H.venta.has(k));
+        if(!compro){rot='SIN COMPRA';motivo='sin OC, entrada, compra ED, existencia, BO ni venta';sc.push(k);}
+        else if(cfg.rotTrasCompra==='nuevos'&&H.primera&&H.primera.get(k)){var d=(new Date(fecha+'T12:00:00')-new Date(H.primera.get(k)+'T12:00:00'))/864e5;if(d>=0&&d<(cfg.diasNuevos||90)){rot='NUEVOS';motivo='primera compra hace '+Math.round(d)+' días';}}
+      }
+      var comp=cfg.comprador==='tiempos'?((t&&t.comp)||(e&&e.comp)||''):((e&&e.comp)||(t&&t.comp)||'');
+      filas.push({fecha:fecha,clave:k,nombre:u.desc,marca:u.marca,unidad:u.umin,abc:t?t.abc:'',ex:ex,grupo:u.grupo||(e&&e.grupo)||'',subgrupo:u.subgrupo||(e&&e.subgrupo)||'',subsub:u.subsub||(e&&e.subsub)||'',
+        comprador:comp,rot:rot,te:t?t.te:null,obj:t?t.obj:null,bo:b,estC:u.estC,estV:u.estV,motivoRot:motivo,sinInd:exInd.has(k)});
+    });
+    filas.sort(function(a,b){return a.clave-b.clave;});
+    if(D.tiempos&&D.tiempos.duplicadas&&D.tiempos.duplicadas.length)av.push('El archivo de tiempos trae claves repetidas: '+D.tiempos.duplicadas.slice(0,10).join(', '));
+    var sinComp=filas.filter(function(r){return!r.comprador;}).length;if(sinComp)av.push(sinComp+' claves sin comprador (no vienen en el RP06-09 ni en tiempos)');
+    return{filas:filas,bo:bo,boInfo:boInfo,fuera:fuera,sinCompra:sc,porFolio:porFolio,avisos:av,cfg:cfg};
+  };
+
+  // Hojas virtuales con el formato del Excel maestro, para que el cálculo diario las lea igual (P.detalle, P.ocLineas, P.ocEncabezados)
+  C.HDET=['Fecha','Clave','Nombre','Marca','Unidad','Clasificación','Existencias','GRUPO','COMPRADOR','Clasificación por movimiento','Tiempo de entrega','Objetivo_Meses de inventario','Meses de inventario','Clasificacion_estatus de inventario','Clasificacion_Punto de reorden','Back Order'];
+  C.aoaDetalle=function(A){return[C.HDET].concat(A.filas.map(function(r){return[r.fecha,r.clave,r.nombre,r.marca,r.unidad,r.abc,r.ex,r.grupo,r.comprador,r.rot,r.te,r.obj,'','','',r.bo];}));};
+  C.aoaProductos=function(D,A){
+    var E=D.rp0609?D.rp0609.claves:new Map(),R=D.rp0308.claves,ENC=D.rp0123?D.rp0123.ocs:new Map();
+    var h=['FOLIO OC','FECHA OC','PROVEEDOR','CLAVE','DESCRIPCION','MARCA','UNIDAD','CONTENIDO','PZASXUNI','CANTIDAD PED','CANTIDAD PEND','BACKORDER','FECHA ENTREGA','ESTATUS COMPRA','COMPRADOR','Estado OC'];
+    var suc=new Set((A.cfg.sucursales||[]).map(N));
+    var out=[h];(D.rp0116?D.rp0116.lineas:[]).forEach(function(l){var e=ENC.get(l.folio);if(e&&suc.size&&!suc.has(e.suc))return;var u=R.get(l.clave),x=E.get(l.clave);
+      out.push([l.folio,l.fecha,l.prov,l.clave,l.desc,l.marca,l.unidad,l.contenido,l.pz,l.ped,l.pend,l.backorder,l.entrega,u?u.estC:'',x?x.comp:'',C.estadoOC(e,A.porFolio.get(l.folio))]);});
+    return out;
+  };
+  C.aoaOCs=function(D,A){
+    var h=['Folio','Sucursal','Fecha','Proveedor','Fecha Entrega','Observaciones','Estatus','Back Order','Comprador Capturo','COMPRADOR','Estado OC'];
+    var suc=new Set((A.cfg.sucursales||[]).map(N)),out=[h];
+    (D.rp0123?[...D.rp0123.ocs.values()]:[]).forEach(function(e){if(suc.size&&!suc.has(e.suc))return;
+      var L=A.porFolio.get(e.folio)||[],comp=e.comprador||'';
+      if(!comp&&L.length&&D.rp0609){var x=D.rp0609.claves.get(L[0].clave);comp=x?x.comp:'';}
+      out.push([e.folio,e.suc,e.fecha,e.prov,e.entrega,e.obs,e.estatus,e.bo,e.capturo,comp,C.estadoOC(e,L)]);});
+    return out;
+  };
+
+  // ── Comparación contra lo que guardó producción ese día (tabla detalle_diario) ──
+  C.CAMPOS=[
+    ['ex','Existencia','existencias','n'],['bo','BO','back_order','n'],['comprador','Comprador','comprador','t'],['grupo','Grupo','grupo','t'],
+    ['rot','Rotación','rotacion','t'],['te','Tiempo de entrega','t_entrega','n'],['obj','Meses objetivo','obj_meses','n'],['abc','ABC','clasificacion','t'],['unidad','Unidad','unidad','t']];
+  C.comparar=function(filas,prod){
+    var A=new Map(filas.map(function(r){return[r.clave,r];})),B=new Map();
+    (prod||[]).forEach(function(r){var k=P.clave(r.clave);if(k!=null&&!B.has(k))B.set(k,r);});
+    var soloNueva=[],soloProd=[],ambos=0,dif={},det={};
+    C.CAMPOS.forEach(function(c){dif[c[0]]=0;det[c[0]]=[];});
+    A.forEach(function(a,k){var b=B.get(k);if(!b){soloNueva.push(k);return;}ambos++;
+      C.CAMPOS.forEach(function(c){var x=a[c[0]],y=b[c[2]],ig;
+        if(c[3]==='n'){var nx=Number(x)||0,ny=P.num(y)||0;ig=Math.abs(nx-ny)<0.01;}else ig=N(x)===N(y);
+        if(!ig){dif[c[0]]++;det[c[0]].push({clave:k,nueva:x,prod:y,nombre:a.nombre,comprador:a.comprador});}});});
+    B.forEach(function(b,k){if(!A.has(k))soloProd.push(k);});
+    var res={nueva:A.size,prod:B.size,ambos:ambos,soloNueva:soloNueva,soloProd:soloProd,campos:{}};
+    C.CAMPOS.forEach(function(c){res.campos[c[0]]={nombre:c[1],iguales:ambos-dif[c[0]],distintas:dif[c[0]],det:det[c[0]]};});
+    return res;
+  };
+  // Cálculo del portal con la carga nueva contra la foto de producción del mismo día (estatus y sugerencia)
+  C.compararCalculo=function(res,foto){
+    var F=new Map((foto||[]).map(function(r){return[Number(r.c),r];})),o={ambos:0,est:0,sug:0,dem:0,matriz:{},det:[]};
+    (res||[]).forEach(function(r){var f=F.get(Number(r.c));if(!f)return;o.ambos++;
+      var e1=r.est||'',e2=f.est||'';if(e1===e2)o.est++;var key=e2+' → '+e1;o.matriz[key]=(o.matriz[key]||0)+1;
+      var s1=Number(r.s)||0,s2=Number(f.s)||0;if(Math.abs(s1-s2)<0.5)o.sug++;
+      var d1=Number(r.D)||0,d2=Number(f.D)||0;if(Math.abs(d1-d2)<0.01)o.dem++;
+      if(e1!==e2||Math.abs(s1-s2)>=0.5)o.det.push({clave:r.c,comprador:r.comp,estProd:e2,estNueva:e1,sugProd:s2,sugNueva:s1,demProd:d2,demNueva:d1,exProd:f.ex,exNueva:r.ex,boProd:f.bo,boNueva:r.bo});});
+    return o;
+  };
+})(typeof window!=='undefined'?window:globalThis);

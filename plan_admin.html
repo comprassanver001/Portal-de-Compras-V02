@@ -42,6 +42,17 @@ td:first-child,th:first-child{text-align:left}
 .kpi span{font-size:11.5px;color:var(--tx2)}
 .ag{background:var(--errbg);color:var(--err);font-weight:700}
 .note{background:var(--warnbg);color:#6b5200;border-radius:8px;padding:9px 12px;font-size:12.5px;margin-top:10px}
+.cdt td,.cdt th{white-space:normal;vertical-align:top;text-align:left}.cdt td.txt,td.txt{text-align:left;white-space:normal}
+.cdt td:first-child{min-width:220px}.ok{color:var(--ok);font-weight:700}.no{color:var(--err);font-weight:700}
+.drop{border:2px dashed #9fb3dd;border-radius:10px;padding:16px;text-align:center;color:var(--navy);background:#f7f9ff;margin:6px 0 12px;font-size:13px}
+.drop.sobre{background:#e6eefc;border-color:var(--navy2)}.drop label{text-decoration:underline;cursor:pointer;font-weight:700}.drop input{display:none}
+.cdv{display:grid;grid-template-columns:1fr 280px;gap:12px;align-items:center;padding:8px 0;border-bottom:1px solid var(--brd)}.cdv label .d{display:block;color:var(--tx2);font-size:12px;font-weight:400;margin-top:2px}
+.cdv select,.cdv input,#cd-x select,#cd-x input{padding:7px 9px;border:1.5px solid #c9d4f0;border-radius:8px;font-size:13px;font-family:inherit}
+#cd-x{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:8px}
+.card h3{font-size:13.5px;color:var(--navy);margin:16px 0 4px}
+tr.prod td{color:#4a5672}
+.secc{font-size:15px;color:var(--navy);margin:26px 4px 10px;padding-top:10px;border-top:2px solid var(--brd)}
+@media (max-width:720px){.cdv{grid-template-columns:1fr}}
 @media (max-width:640px){header .ses{margin-left:0}}
 </style>
 <script>if(window.self!==window.top)document.documentElement.classList.add('embed');</script>
@@ -62,6 +73,43 @@ td:first-child,th:first-child{text-align:left}
 
 <main id="app" style="display:none">
   <div class="note">Esta página solo escribe en las tablas <b>plan_</b>. No modifica el portal actual ni sus tablas. Cada carga se puede repetir: sobrescribe, no duplica.</div>
+
+  <h2 class="secc">Carga del día con los reportes del sistema <small style="color:var(--tx2);font-weight:400">· solo en el ambiente de prueba, para comparar contra producción</small></h2>
+  <div class="note" id="cd-sql" style="display:none">Para guardar las variables, los reportes periódicos y el historial de comparaciones, corre <b>lab_tablas_07.sql</b> en Supabase (proyecto «Portal de operaciones compras»). Sin esas tablas todo funciona, pero solo dura mientras la página esté abierta.</div>
+  <div class="card" style="border:2px solid var(--navy2)">
+    <h2><span class="n">📅</span>Cargas diarias <small style="color:var(--tx2);font-weight:400">· todos los días, una vez</small></h2>
+    <p class="d">Los reportes tal como salen del sistema, sin armar el Excel maestro. Arrástralos juntos aquí (también los periódicos si toca): el portal reconoce cada uno por sus columnas, el nombre del archivo no importa. Si subes otra vez un reporte, reemplaza al anterior.</p>
+    <div class="drop" id="cd-drop">Arrastra aquí los reportes o <label>elige los archivos<input type="file" id="cd-files" multiple accept=".xlsx,.xls,.xlsm,.csv" onchange="cdArchivos(this.files);this.value=''"></label></div>
+    <div class="scroll" style="max-height:none"><table class="cdt"><thead><tr><th>Reporte</th><th>Qué cubre</th><th>Archivo</th><th>Estado</th></tr></thead><tbody id="cd-dia"></tbody></table></div>
+    <div class="row" style="margin-top:12px"><label class="d"><b>Fecha del corte</b></label><input type="date" id="cd-fecha" onchange="this.dataset.manual=1" style="padding:7px 9px;border:1.5px solid #c9d4f0;border-radius:8px"><button onclick="cdProcesar()">Procesar y comparar con producción</button></div>
+    <p class="d" id="cd-fprod" style="margin-top:6px"></p>
+    <div class="log" id="log-cd"></div>
+  </div>
+  <div class="card">
+    <h2><span class="n">🗂️</span>Cargas periódicas <small style="color:var(--tx2);font-weight:400">· cada vez que se actualiza la información</small></h2>
+    <p class="d">Se suben en la misma zona de arriba. Los dos primeros se guardan aparte en este ambiente y se usan todos los días hasta que subas uno nuevo. Los demás se siguen cargando en producción como hoy (sus tarjetas están abajo) y la prueba usa lo que ya está cargado ahí.</p>
+    <div class="scroll" style="max-height:none"><table class="cdt"><thead><tr><th>Reporte</th><th>Cada cuándo</th><th>Qué cubre</th><th>Estado</th></tr></thead><tbody id="cd-per"></tbody></table></div>
+  </div>
+  <div class="card">
+    <h2><span class="n">⚙️</span>Variables de la carga <small style="color:var(--tx2);font-weight:400">· qué información se toma de los reportes</small></h2>
+    <p class="d">Vienen puestas como trabaja hoy el Excel maestro. Si cambias algo, el resultado de abajo muestra cuánto se mueve contra producción.</p>
+    <div class="row" style="margin-bottom:6px"><label class="d"><b>Quién hace el cambio</b></label><input type="text" id="cd-quien" placeholder="Tu nombre" style="width:240px"></div>
+    <div id="cd-vars"></div>
+    <h3>Exclusiones puntuales</h3>
+    <p class="d">Para casos específicos que no deben considerarse: una clave fuera de la carga, una OC fuera del BO o una clave fuera de indicadores y bono. El motivo es obligatorio; al vencer la fecha «hasta» deja de aplicar sola. En esta prueba las dos primeras ya cambian el resultado; la de indicadores queda marcada en el Detalle armado y se aplica al bono cuando pase a producción.</p>
+    <div id="cd-excl"></div>
+    <div id="cd-x"><select id="cdx-tipo"><option value="clave">Clave fuera de la carga</option><option value="oc">OC fuera del BO (folio)</option><option value="indicadores">Clave fuera de indicadores y bono</option></select><input type="text" id="cdx-valor" placeholder="Clave o folio" style="width:120px"><input type="text" id="cdx-motivo" placeholder="Motivo" style="flex:1;min-width:200px"><label class="d">Desde</label><input type="date" id="cdx-desde"><label class="d">Hasta</label><input type="date" id="cdx-hasta"><button class="sec" onclick="cdAgregarExcl()">Agregar</button></div>
+    <div class="row" style="margin-top:14px"><button onclick="cdGuardarVars()">Guardar variables</button><button class="sec" onclick="cdVarsDefecto()">Volver a como trabaja el Excel maestro</button><span class="d" id="cd-vmsg"></span></div>
+  </div>
+  <div class="card" id="cd-res-card" style="display:none">
+    <h2><span class="n">📊</span>Resultado: carga nueva contra producción</h2>
+    <div id="cd-res"></div>
+  </div>
+  <div class="card">
+    <h2><span class="n">🗓️</span>Historial de días comparados</h2>
+    <div id="cd-hist"><p class="d">…</p></div>
+  </div>
+  <h2 class="secc">Cargas actuales <small style="color:var(--tx2);font-weight:400">· como hoy en producción</small></h2>
 
   <div class="card">
     <h2><span class="n">1</span>Ventas mensuales <small style="color:var(--tx2);font-weight:400">· mensual</small></h2>
@@ -241,7 +289,7 @@ async function entrar(){
   if(r.error){err.textContent='Contraseña incorrecta.';err.style.display='block';return;}
   abrir();
 }
-function abrir(){document.getElementById('lock').style.display='none';document.getElementById('app').style.display='block';document.getElementById('ses').textContent='Sesión: administrador';try{pintarSinED();}catch(e){}try{pintarCfgED();}catch(e){}try{pintarEDManual();}catch(e){}try{pintarResg();}catch(e){}try{pintarSust();}catch(e){}try{pintarMFB();}catch(e){}try{pintarProv();}catch(e){}try{pintarOrigen();}catch(e){}try{pintarDual();}catch(e){}try{pintarRecReal();}catch(e){}try{pintarBono();}catch(e){}}
+function abrir(){document.getElementById('lock').style.display='none';document.getElementById('app').style.display='block';document.getElementById('ses').textContent='Sesión: administrador';try{pintarSinED();}catch(e){}try{pintarCfgED();}catch(e){}try{pintarEDManual();}catch(e){}try{pintarResg();}catch(e){}try{pintarSust();}catch(e){}try{pintarMFB();}catch(e){}try{pintarProv();}catch(e){}try{pintarOrigen();}catch(e){}try{pintarDual();}catch(e){}try{pintarRecReal();}catch(e){}try{pintarBono();}catch(e){}try{cdIniciar();}catch(e){}}
 (async()=>{const{data:{session}}=await sb.auth.getSession();if(session&&session.user&&session.user.email===EMAIL_ADMIN)abrir();})();
 
 function L(id){const el=document.getElementById('log-'+id);el.style.display='block';
@@ -1347,6 +1395,14 @@ async function resumen(){
     cont.innerHTML='<div class="kpis">'+t.map(([tb,et],i)=>'<div class="kpi"><b>'+(r[i].error?'⚠️':fmt(r[i].count||0))+'</b><span>'+et+'</span></div>').join('')+'</div>';
   }catch(e){cont.innerHTML='<p class="note">❌ '+e.message+'</p>';}
 }
+</script>
+<script src="carga_dia.js?v=20261203a" charset="utf-8"></script>
+<script src="carga_dia_ui.js?v=20261203a" charset="utf-8"></script>
+<script>
+(function(){var d=document.getElementById('cd-drop');if(!d)return;
+  ['dragenter','dragover'].forEach(function(e){d.addEventListener(e,function(ev){ev.preventDefault();d.classList.add('sobre');});});
+  ['dragleave','drop'].forEach(function(e){d.addEventListener(e,function(ev){ev.preventDefault();d.classList.remove('sobre');});});
+  d.addEventListener('drop',function(ev){if(ev.dataTransfer&&ev.dataTransfer.files)cdArchivos(ev.dataTransfer.files);});})();
 </script>
 </body>
 </html>
