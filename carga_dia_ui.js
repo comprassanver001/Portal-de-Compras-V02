@@ -13,13 +13,13 @@
   var DIARIOS=['rp0308','rp0123','rp0116','rp0107'],PERIOD=['tiempos','rp0609'];
   // Reportes periódicos que en este ambiente se siguen tomando de lo cargado en producción
   var PROD=[
-    {rep:'Plantilla de ventas mensuales (VENTAS_SANVER, VENTAS_MF, VENTAS_MAYOREO, VENTAS_MF_SUCURSALES, BASE DE NEGOCIO, CONVERSIONES)',frec:'mensual',cubre:'Ventas, red de tiendas, familias de temporada y conversiones',q:function(){return sb.from('plan_ventas').select('actualizado_en').order('actualizado_en',{ascending:false}).limit(1);},k:'actualizado_en'},
+    {rep:'Plantilla de ventas mensuales (VENTAS_SANVER, VENTAS_MF, VENTAS_MAYOREO, VENTAS_MF_SUCURSALES, BASE DE NEGOCIO, CONVERSIONES)',frec:'mensual',cubre:'Venta acumulada por mes de cada clave: base de la demanda, red de tiendas, familias de temporada y conversiones',donde:'Se carga abajo en «1 · Ventas mensuales»',q:function(){return sb.from('plan_ventas').select('actualizado_en').order('actualizado_en',{ascending:false}).limit(1);},k:'actualizado_en'},
     {rep:'EXISTENCIAS_AL_… (Mas Ferre)',frec:'cada tercer día',cubre:'Existencia de tiendas por clave y por sucursal',q:function(){return sb.from('plan_inventario_mf').select('fecha_corte').limit(1);},k:'fecha_corte'},
     {rep:'BASE DE NEGOCIO (número base de Mas Ferre)',frec:'semanal',cubre:'Número base de cada clave en tiendas',q:function(){return sb.from('plan_mf_base').select('actualizado_en').order('actualizado_en',{ascending:false}).limit(1);},k:'actualizado_en'},
     {rep:'Base producción',frec:'cuando cambie (cada 1 o 2 meses)',cubre:'Insumos de cada producto que fabrica SANVER',q:function(){return sb.from('plan_config').select('actualizado_en').eq('id','base_produccion').limit(1);},k:'actualizado_en'},
     {rep:'Informacion_de_empaques (INNER / MASTER)',frec:'cuando cambie',cubre:'Empaques para redondear la propuesta',q:function(){return sb.from('plan_empaques').select('actualizado_en').order('actualizado_en',{ascending:false}).limit(1);},k:'actualizado_en'},
     {rep:'Claves sustituidas',frec:'cuando cambie la lista',cubre:'Clave vigente que suma la venta de sus claves anteriores',q:function(){return sb.from('plan_sustituciones').select('cargado_en').order('cargado_en',{ascending:false}).limit(1);},k:'cargado_en'},
-    {rep:'Plantilla de venta diaria (Laboratorio)',frec:'mensual',cubre:'Picos de venta para el laboratorio',q:function(){return sb.from('lab_venta_dia_mes').select('cargado_en').order('cargado_en',{ascending:false}).limit(1);},k:'cargado_en'}
+    {rep:'Plantilla de venta diaria SANVER (mayoreo y distribución)',frec:'mensual',cubre:'Picos de venta y ritmo diario del pronóstico del laboratorio (el cálculo diario del portal no la usa)',q:function(){return sb.from('lab_venta_dia_mes').select('cargado_en').order('cargado_en',{ascending:false}).limit(1);},k:'cargado_en',donde:'Se carga en el Laboratorio → «Venta diaria»'}
   ];
 
   // ── Pantalla ──
@@ -33,7 +33,7 @@
       return'<tr><td><b>'+E(t.reporte)+'</b></td><td>'+E(t.frec)+'</td><td class="txt">'+E(t.cubre)+'</td><td class="txt">'+est+'</td></tr>';}).join('');
     h+=PROD.map(function(p,i){return'<tr class="prod"><td><b>'+E(p.rep)+'</b></td><td>'+E(p.frec)+'</td><td class="txt">'+E(p.cubre)+'</td><td class="txt"><span class="d" id="cd-p'+i+'">…</span></td></tr>';}).join('');
     $('cd-per').innerHTML=h;
-    PROD.forEach(function(p,i){p.q().then(function(r){var v=r.data&&r.data[0]&&r.data[0][p.k];$('cd-p'+i).textContent=v?'Se usa la carga de producción del '+String(v).slice(0,10):'Se usa la carga de producción';}).catch(function(){$('cd-p'+i).textContent='Se usa la carga de producción';});});
+    PROD.forEach(function(p,i){p.q().then(function(r){var v=r.data&&r.data[0]&&r.data[0][p.k];var w=p.donde?p.donde+' · ':'';$('cd-p'+i).textContent=w+(v?'última carga del '+String(v).slice(0,10):'sin fecha de carga');}).catch(function(){$('cd-p'+i).textContent=p.donde||'Se usa la carga de producción';});});
   }
   // Variables
   var V=[
