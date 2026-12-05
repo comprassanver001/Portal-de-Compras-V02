@@ -156,7 +156,7 @@
         if(!n)log.msg('   ⚠️ No reconocí ninguno de los reportes en este archivo (revisa que sea el reporte tal como sale del sistema).','w');}
       catch(e){log.msg('   ❌ '+(e.message||e),'e');}}
     var fs=DIARIOS.map(function(id){return CD.arch[id]&&CD.arch[id].fecha;}).filter(Boolean).sort();
-    if(fs.length&&!$('cd-fecha').dataset.manual)$('cd-fecha').value=fs[0];
+    if(fs.length&&!$('cd-fecha').dataset.manual){$('cd-fecha').value=C.corteDeConsulta(fs[0]);log.msg('📅 Fecha del corte: '+C.corteDeConsulta(fs[0])+' (los reportes se consultaron el '+fs[0]+'; el Excel maestro de un día se arma con los reportes del día siguiente). Cámbiala si no es así.');}
     pintarDiarias();pintarPeriodicas();
     var falta=['rp0308','rp0123','rp0116'].filter(function(id){return!CD.arch[id];});
     log.msg(falta.length?'Faltan: '+falta.map(function(id){return C.tipo(id).reporte;}).join(', ')+'.':'✓ Ya están los reportes diarios. Revisa la fecha del corte y presiona «Procesar y comparar».');
@@ -327,6 +327,7 @@
       if(cur.pub_estado&&cur.pub_estado.fecha>fecha)log.msg('ℹ️ Ya hay publicado un día más reciente ('+cur.pub_estado.fecha+'): las páginas siguen mostrando ese; este día queda en el histórico.','w');
       else{await up('pub_estado',{fecha:fecha,version:ver,generado:ahora,resumen:resumen,en_riesgo:enR,gz:await gz64(payload)},res.length);
         log.msg('✓ Publicado: las páginas del ambiente de prueba ya muestran el cálculo del '+fecha+' con la carga nueva (OTIF '+(resumen.otif_mes&&resumen.otif_mes.otif!=null?(resumen.otif_mes.otif*100).toFixed(1)+'%':'—')+', '+F(al.nuevas.length)+' alarmas nuevas).');}
+      pintarPublicados();
     }catch(e){log.msg('⚠️ No se publicó para las páginas de prueba: '+(e.message||e),'w');}
   }
   function pct(a,b){if(!b)return'—';var x=Math.round(a/b*1000)/10;if(x===100&&a<b)x=99.9;return x+'%';}
@@ -366,7 +367,26 @@
     h+='<div class="row" style="margin-top:10px"><button onclick="cdExcel()">⬇ Descargar diferencias (Excel)</button></div>';
     $('cd-res').innerHTML=h;
   }
+  async function pintarPublicados(){
+    var el=$('cd-pub');if(!el)return;
+    try{var r=await sb.from('lab_carga_archivo').select('tipo,datos').in('tipo',['pub_dias','pub_estado']);if(r.error)throw r.error;
+      var o={};(r.data||[]).forEach(function(x){o[x.tipo]=x.datos;});var fs=Object.keys((o.pub_dias&&o.pub_dias.fechas)||{}).sort().reverse(),act=o.pub_estado&&o.pub_estado.fecha;
+      el.innerHTML=fs.length?'<p class="d"><b>Días publicados para las páginas de prueba:</b> '+fs.map(function(f){var x=o.pub_dias.fechas[f];return E(f)+(f===act?' <b>(el que se muestra)</b>':'')+' · '+F(x.n)+' claves <a href="#" onclick="cdQuitarPub(\''+f+'\');return false">quitar</a>';}).join(' &nbsp;|&nbsp; ')+'</p>':'<p class="d">Todavía no hay días publicados para las páginas de prueba.</p>';}
+    catch(e){el.innerHTML='';}
+  }
+  window.cdQuitarPub=async function(f){
+    if(!confirm('¿Quitar el cálculo publicado del '+f+'? Las páginas de prueba dejarán de mostrar ese día (si era el que se mostraba, vuelven a mostrar el del Excel maestro hasta que publiques otro).'))return;
+    try{var r=await sb.from('lab_carga_archivo').select('tipo,datos').in('tipo',['pub_dias','pub_estado']);if(r.error)throw r.error;
+      var o={};(r.data||[]).forEach(function(x){o[x.tipo]=x.datos;});
+      var fs=Object.assign({},(o.pub_dias&&o.pub_dias.fechas)||{});delete fs[f];
+      await sb.from('lab_carga_archivo').delete().eq('tipo','pub_foto_'+f);
+      await sb.from('lab_carga_archivo').upsert({tipo:'pub_dias',nombre:'Cálculo de la Carga del día',filas:Object.keys(fs).length,datos:{fechas:fs},cargado_en:new Date().toISOString()},{onConflict:'tipo'});
+      if(o.pub_estado&&o.pub_estado.fecha===f)await sb.from('lab_carga_archivo').delete().eq('tipo','pub_estado');
+      pintarPublicados();
+    }catch(e){alert('No se pudo quitar: '+(e.message||e));}
+  };
   async function pintarHistorial(){
+    pintarPublicados();
     try{var r=await sb.from('lab_carga_dia').select('fecha,resumen,creado_por').order('fecha',{ascending:false}).limit(30);if(r.error)throw r.error;
       var L=r.data||[];if(!L.length){$('cd-hist').innerHTML='<p class="d">Todavía no hay días comparados.</p>';return;}
       var c=function(o,k){return o&&o.campos&&o.campos[k]!=null?F(o.campos[k]):'—';};

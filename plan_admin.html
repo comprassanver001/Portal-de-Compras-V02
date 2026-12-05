@@ -107,6 +107,7 @@ tr.prod td{color:#4a5672}
   </div>
   <div class="card">
     <h2><span class="n">🗓️</span>Historial de días comparados</h2>
+    <div id="cd-pub"></div>
     <div id="cd-hist"><p class="d">…</p></div>
   </div>
   <div id="cd-pinbg" style="display:none;position:fixed;inset:0;background:rgba(15,23,42,.45);z-index:60;align-items:center;justify-content:center">
@@ -1407,7 +1408,7 @@ async function resumen(){
 }
 </script>
 <script src="carga_dia.js?v=20261205a" charset="utf-8"></script>
-<script src="carga_dia_ui.js?v=20261205a" charset="utf-8"></script>
+<script src="carga_dia_ui.js?v=20261205b" charset="utf-8"></script>
 <script>
 (function(){var d=document.getElementById('cd-drop');if(!d)return;
   ['dragenter','dragover'].forEach(function(e){d.addEventListener(e,function(ev){ev.preventDefault();d.classList.add('sobre');});});
