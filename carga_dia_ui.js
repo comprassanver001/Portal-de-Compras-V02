@@ -324,8 +324,8 @@
       var fs=Object.assign({},(cur.pub_dias&&cur.pub_dias.fechas)||{}),c=function(e){return res.filter(function(r){return r.est===e;}).length;};
       fs[fecha]={v:ver,n:res.length,F:c('FALTANTE'),R:c('RIESGO'),O:c('OPTIMO'),S:c('SOBRE INVENTARIO')};
       await up('pub_dias',{fechas:fs},Object.keys(fs).length);
-      if(cur.pub_estado&&cur.pub_estado.fecha>fecha)log.msg('ℹ️ Ya hay publicado un día más reciente ('+cur.pub_estado.fecha+'): las páginas siguen mostrando ese; este día queda en el histórico.','w');
-      else{await up('pub_estado',{fecha:fecha,version:ver,generado:ahora,resumen:resumen,en_riesgo:enR,gz:await gz64(payload)},res.length);
+      if(cur.pub_estado&&cur.pub_estado.fecha>fecha)log.msg('ℹ️ Había publicado un día más reciente ('+cur.pub_estado.fecha+'); ahora las páginas muestran el '+fecha+', el último que procesaste.','w');
+      {await up('pub_estado',{fecha:fecha,version:ver,generado:ahora,resumen:resumen,en_riesgo:enR,gz:await gz64(payload)},res.length);
         log.msg('✓ Publicado: las páginas del ambiente de prueba ya muestran el cálculo del '+fecha+' con la carga nueva (OTIF '+(resumen.otif_mes&&resumen.otif_mes.otif!=null?(resumen.otif_mes.otif*100).toFixed(1)+'%':'—')+', '+F(al.nuevas.length)+' alarmas nuevas).');}
       pintarPublicados();
     }catch(e){log.msg('⚠️ No se publicó para las páginas de prueba: '+(e.message||e),'w');}
