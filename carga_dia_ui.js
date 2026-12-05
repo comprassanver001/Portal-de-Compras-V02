@@ -247,7 +247,7 @@
   }
   window.cdProcesar=async function(){
     if(ocupado.cd)return;ocupado.cd=true;var btns=document.querySelectorAll('button');btns.forEach(function(b){b.disabled=true;});
-    var log=L('cd');log.clear();
+    var log=L('cd');log.clear();if(window.PRUEBAS)PRUEBAS.produccion=true;
     try{
       await sesionOk();
       var falta=['rp0308','rp0123','rp0116'].filter(function(id){return!CD.D[id];});
@@ -283,7 +283,7 @@
       var ix=null;try{ix=(await sb.from('plan_publicacion').select('resumen').eq('id','dias').maybeSingle()).data;}catch(e){}
       var dias=Object.keys((ix&&ix.resumen&&ix.resumen.fechas)||{}).sort(),ant=dias.filter(function(d){return d<fecha;}).pop();
       ctx.prevEst=new Map();ctx.prevFecha=null;
-      if(ant){try{var fa=await fotoDe(ant);ctx.prevEst=new Map((fa.claves||[]).map(function(r){return[Number(r.c),{est:r.est,eA:r.eA,eP:r.eP,eD:r.eD,eDx:!!r.eDx,nv:r.nv,xh:r.xh}];}));ctx.prevFecha=ant;log.msg('   Día anterior: '+ant+' (para el margen de riesgo y las rachas).');}catch(e){log.msg('⚠️ No se leyó la foto del '+ant+': '+(e.message||e),'w');}}
+      var fa=null;if(ant){try{fa=await fotoDe(ant);ctx.prevEst=new Map((fa.claves||[]).map(function(r){return[Number(r.c),{est:r.est,eA:r.eA,eP:r.eP,eD:r.eD,eDx:!!r.eDx,nv:r.nv,xh:r.xh}];}));ctx.prevFecha=ant;log.msg('   Día anterior: '+ant+' (para el margen de riesgo y las rachas).');}catch(e){log.msg('⚠️ No se leyó la foto del '+ant+': '+(e.message||e),'w');}}
       var pex=ctx.primeraEx?new Map(ctx.primeraEx):null;
       primerasExistencias(ctx,filas,fecha);
       var resN=P.calcularDia(fecha,filas,ctx),foto=null,cc=null,cCtl=null;
@@ -296,10 +296,39 @@
       CD.res={canc:H.canc?{lineas:H.canc.lineas,folios:H.canc.folios.size,cant:Math.round(H.canc.cant),lineas0107:H.canc.folios0107}:null,fecha:fecha,A:A,cmp:cmp,cc:cc,cCtl:cCtl,resN:resN,cfg:cfg,archivos:JSON.parse(JSON.stringify(CD.arch)),vtas:vtas};
       pintarRes();
       await guardarDia(log);
+      if($('cd-publicar')&&$('cd-publicar').checked)await publicar(ctx,cx,fecha,resN,wb,fa,log);
       log.msg('🎉 Listo. Nada se guardó en las tablas de producción.');
     }catch(e){log.msg('❌ '+(e.message||e),'e');}
-    finally{ocupado.cd=false;btns.forEach(function(b){b.disabled=false;});}
+    finally{ocupado.cd=false;if(window.PRUEBAS)PRUEBAS.produccion=false;btns.forEach(function(b){b.disabled=false;});}
   };
+  // ── Publicar el cálculo de la carga nueva para que las páginas de prueba lo muestren (lab_carga_archivo; pruebas_guard.js lo sirve) ──
+  async function gz64(obj){var b=await new Response(new Blob([JSON.stringify(obj)]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer();
+    var u=new Uint8Array(b),s='';for(var i=0;i<u.length;i+=0x8000)s+=String.fromCharCode.apply(null,u.subarray(i,i+0x8000));return btoa(s);}
+  async function publicar(ctx,cx,fecha,res,wb,fa,log){
+    try{
+      log.msg('📣 Publicando el cálculo del '+fecha+' para las páginas de prueba…');
+      var ocx=null;try{ocx=await procesarOCs(wb,fecha,log,res,null,true);}catch(e){log.msg('⚠️ OCs, Target y OTIF: '+(e.message||e),'w');}
+      var hoyC=new Set(res.map(function(r){return Number(r.c);}));
+      var sal=fa&&fa.claves?fa.claves.filter(function(r){return r.est==='FALTANTE'&&!hoyC.has(Number(r.c));}).map(function(r){return{c:r.c,n:r.n,comp:r.comp,rot:r.rot};}):[];
+      var prevSet=new Set();(ctx.prevEst||new Map()).forEach(function(v,k){if(EN_RIESGO.indexOf(v.est)>=0)prevSet.add(Number(k));});
+      var al={nuevas:[],cierres:[]};try{if(prevSet.size)al=P.alarmas(prevSet,null,res,fecha,cx.restr);}catch(e){}
+      var cuenta=function(k){return res.reduce(function(o,r){o[r[k]]=(o[r[k]]||0)+1;return o;},{});};
+      var ahora=new Date().toISOString(),ver=Date.now();
+      var payload={fecha:fecha,fecha_ant:ctx.prevFecha||null,sal:sal,generado:ahora,reglas:P.R,ventas_hasta:ctx.ultimo,ventas_desde:ctx.primero,claves:res,ocs:ocx?ocx.abiertas:{},fuente:'carga_dia'};
+      var resumen={target_mes:ocx?ocx.tGen:null,otif_mes:ocx?ocx.oGen:null,claves:res.length,estatus_portal:cuenta('est'),alarmas_nuevas:al.nuevas.length,salieron:al.cierres.length,bandera_mf:res.filter(function(r){return r.mfF;}).length,ventas_hasta:ctx.ultimo,fuente:'carga_dia'};
+      var enR=res.filter(function(r){return EN_RIESGO.indexOf(r.est)>=0;}).map(function(r){return r.c;});
+      var L=await sb.from('lab_carga_archivo').select('tipo,datos').in('tipo',['pub_estado','pub_dias']);if(L.error)throw L.error;
+      var cur={};(L.data||[]).forEach(function(x){cur[x.tipo]=x.datos;});
+      var up=async function(tipo,datos,n){var r=await sb.from('lab_carga_archivo').upsert({tipo:tipo,nombre:'Cálculo de la Carga del día',fecha_reporte:fecha,filas:n||null,datos:datos,cargado_por:quien()||null,cargado_en:ahora},{onConflict:'tipo'});if(r.error)throw r.error;};
+      await up('pub_foto_'+fecha,{fecha:fecha,gz:await gz64({fecha:fecha,generado:ahora,claves:P.foto(res)})},res.length);
+      var fs=Object.assign({},(cur.pub_dias&&cur.pub_dias.fechas)||{}),c=function(e){return res.filter(function(r){return r.est===e;}).length;};
+      fs[fecha]={v:ver,n:res.length,F:c('FALTANTE'),R:c('RIESGO'),O:c('OPTIMO'),S:c('SOBRE INVENTARIO')};
+      await up('pub_dias',{fechas:fs},Object.keys(fs).length);
+      if(cur.pub_estado&&cur.pub_estado.fecha>fecha)log.msg('ℹ️ Ya hay publicado un día más reciente ('+cur.pub_estado.fecha+'): las páginas siguen mostrando ese; este día queda en el histórico.','w');
+      else{await up('pub_estado',{fecha:fecha,version:ver,generado:ahora,resumen:resumen,en_riesgo:enR,gz:await gz64(payload)},res.length);
+        log.msg('✓ Publicado: las páginas del ambiente de prueba ya muestran el cálculo del '+fecha+' con la carga nueva (OTIF '+(resumen.otif_mes&&resumen.otif_mes.otif!=null?(resumen.otif_mes.otif*100).toFixed(1)+'%':'—')+', '+F(al.nuevas.length)+' alarmas nuevas).');}
+    }catch(e){log.msg('⚠️ No se publicó para las páginas de prueba: '+(e.message||e),'w');}
+  }
   function pct(a,b){if(!b)return'—';var x=Math.round(a/b*1000)/10;if(x===100&&a<b)x=99.9;return x+'%';}
   function resumen(R){
     var o={fecha:R.fecha,claves:R.A.filas.length,sinCompra:R.A.sinCompra.length,archivos:{},campos:{},calculo:null,control:null};

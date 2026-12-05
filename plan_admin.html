@@ -1,13 +1,13 @@
 <!DOCTYPE html>
 <html lang="es">
 <head>
-<script src="pruebas_guard.js?v=20261124a" charset="utf-8"></script>
+<script src="pruebas_guard.js?v=20261205a" charset="utf-8"></script>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Planeación · Carga de datos</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
-<script src="plan_logica.js?v=20261201a" charset="utf-8"></script>
+<script src="plan_logica.js?v=20261205a" charset="utf-8"></script>
 <style>
 :root{--navy:#1e3a5f;--navy2:#1c4587;--bg:#f5f6fa;--sf:#fff;--brd:#e2e6ed;--tx:#1a2035;--tx2:#6b7a99;--ok:#2e7d32;--okbg:#e6f2e8;--warn:#b8860b;--warnbg:#fdf3d8;--err:#c0392b;--errbg:#fdeaea}
 *{box-sizing:border-box;margin:0;padding:0}
@@ -81,7 +81,7 @@ tr.prod td{color:#4a5672}
     <p class="d">Los reportes tal como salen del sistema, sin armar el Excel maestro. Arrástralos juntos aquí (también los periódicos si toca): el portal reconoce cada uno por sus columnas, el nombre del archivo no importa. Si subes otra vez un reporte, reemplaza al anterior. Las ventas acumuladas van <b>del día 1 del mes a ayer</b>, sin el día de hoy; la venta de cada día sale por diferencia contra la carga anterior. <a href="#" onclick="cdPlantillaMF();return false">Descargar plantilla de venta acumulada Mas Ferre</a>.</p>
     <div class="drop" id="cd-drop">Arrastra aquí los reportes o <label>elige los archivos<input type="file" id="cd-files" multiple accept=".xlsx,.xls,.xlsm,.csv" onchange="cdArchivos(this.files);this.value=''"></label></div>
     <div class="scroll" style="max-height:none"><table class="cdt"><thead><tr><th>Reporte</th><th>Qué cubre</th><th>Archivo</th><th>Estado</th></tr></thead><tbody id="cd-dia"></tbody></table></div>
-    <div class="row" style="margin-top:12px"><label class="d"><b>Fecha del corte</b></label><input type="date" id="cd-fecha" onchange="this.dataset.manual=1" style="padding:7px 9px;border:1.5px solid #c9d4f0;border-radius:8px"><button onclick="cdProcesar()">Procesar y comparar con producción</button></div>
+    <div class="row" style="margin-top:12px"><label class="d"><b>Fecha del corte</b></label><input type="date" id="cd-fecha" onchange="this.dataset.manual=1" style="padding:7px 9px;border:1.5px solid #c9d4f0;border-radius:8px"><button onclick="cdProcesar()">Procesar y comparar con producción</button><label class="d" style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="cd-publicar" checked> Publicar el resultado para que las páginas de prueba lo muestren</label></div>
     <p class="d" id="cd-fprod" style="margin-top:6px"></p>
     <div class="log" id="log-cd"></div>
   </div>
@@ -1251,7 +1251,7 @@ async function guardarSinED(){
   SIN_ED=new Set(nuevos.map(P.norm));
   out.textContent='✅ Guardado. '+(quitar.length||volver.length?'Se corrigieron las OCs ya registradas de: '+[...quitar,...volver].join(', ')+'. ':'')+'El próximo cálculo diario recalcula el BO del CEDI y la propuesta.'+msg;
 }
-async function procesarOCs(wb,fecha,log,res,prevEst){
+async function procesarOCs(wb,fecha,log,res,prevEst,seco){  // seco = solo calcula, no guarda (ambiente de pruebas)
   const ltMap=new Map((res||[]).map(r=>[r.c,r.lt]));
   const cur=P.ocLineas(wb);
   if(!cur){log.msg('⚠️ El archivo no trae la hoja Productos Incluidos en: no se actualizan OCs, Target ni OTIF.','w');return null;}
@@ -1267,7 +1267,8 @@ async function procesarOCs(wb,fecha,log,res,prevEst){
   const{count:tot}=await sb.from('plan_oc_lineas').select('*',{count:'exact',head:true});
   const normOC=r=>({...r,fecha_oc:P.d10(r.fecha_oc),fecha_entrega:P.d10(r.fecha_entrega),cerrada_en:P.d10(r.cerrada_en),primera_foto:P.d10(r.primera_foto)});
   const prev=new Map(prevRows.map(r=>[Number(r.folio)+'|'+Number(r.clave),normOC(r)]));
-  if(!tot){
+  if(seco){log.msg('   (prueba: no se guardan OCs, recepciones ni Target)');}
+  else if(!tot){
     log.msg('📍 Primera foto de OCs: se guardan como punto de partida (sin recepciones).');
     await enLotes('plan_oc_lineas',[...cur.values()].map(l=>({...l,primera_foto:fecha,pend_inicial:l.cantidad_pend,cancelada:false,cerrada_en:null,actualizado_en:new Date().toISOString()})),log,{onConflict:'folio,clave'});
   }else{
@@ -1303,7 +1304,7 @@ async function procesarOCs(wb,fecha,log,res,prevEst){
   const cambios=[];
   al.forEach(a=>{const t=P.targetNivel(a,a._l,nivOC,P.nivelEn(hoyMap.get(Number(a.clave)),fecha));delete a._l;
     if(t.resultado_target!==a.resultado_target||t.oc_folio!==(a.oc_folio==null?null:Number(a.oc_folio))||(t.dias_agotar!=null&&t.dias_agotar!==a.dias_agotar))cambios.push({...a,...t});});
-  if(cambios.length){try{await enLotes('plan_alarmas',cambios,log,{onConflict:'id'});}
+  if(cambios.length&&!seco){try{await enLotes('plan_alarmas',cambios,log,{onConflict:'id'});}
     catch(e){if(!/dias_agotar/.test(e.message||e))throw e;log.msg('ℹ️ Falta la columna dias_agotar (corre plan_tablas_19.sql); se guarda el Target sin los días para agotarse.','w');await enLotes('plan_alarmas',cambios.map(({dias_agotar,...x})=>x),log,{onConflict:'id'});}}
   log.msg('🎯 Target por nivel: '+fmt(al.length)+' alarmas por evaluar · '+fmt(cambios.length)+' con resultado nuevo'+(necesito.length?' · '+necesito.length+' fotos diarias leídas':''));
   // Resumen del mes: Target por comprador y OTIF por proveedor
@@ -1405,8 +1406,8 @@ async function resumen(){
   }catch(e){cont.innerHTML='<p class="note">❌ '+e.message+'</p>';}
 }
 </script>
-<script src="carga_dia.js?v=20261203e" charset="utf-8"></script>
-<script src="carga_dia_ui.js?v=20261203e" charset="utf-8"></script>
+<script src="carga_dia.js?v=20261205a" charset="utf-8"></script>
+<script src="carga_dia_ui.js?v=20261205a" charset="utf-8"></script>
 <script>
 (function(){var d=document.getElementById('cd-drop');if(!d)return;
   ['dragenter','dragover'].forEach(function(e){d.addEventListener(e,function(ev){ev.preventDefault();d.classList.add('sobre');});});

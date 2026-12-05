@@ -1,14 +1,14 @@
 <!DOCTYPE html>
 <html lang="es">
 <head>
-<script src="pruebas_guard.js?v=20261124a" charset="utf-8"></script>
+<script src="pruebas_guard.js?v=20261205a" charset="utf-8"></script>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Laboratorio de pronóstico y compra</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
-<script src="plan_logica.js?v=20261201a" charset="utf-8"></script>
+<script src="plan_logica.js?v=20261205a" charset="utf-8"></script>
 <script src="lab_motor.js?v=20261201a" charset="utf-8"></script>
 <script src="lab_bo.js?v=20261125b" charset="utf-8"></script>
 <style>
@@ -283,7 +283,7 @@ async function cargarDatos(){
   S.te=new Map();S.teProv=new Map();S.teN=0;
   try{paso('Leyendo recepciones para medir el tiempo de entrega real…');
     const [rec,lin]=await Promise.all([
-      todo(()=>sb.from('plan_recepciones_real').select('folio_oc,clave,fecha,cantidad').order('folio_oc').order('clave').order('fecha')),
+      todo(()=>sb.from('plan_recepciones_real').select('folio_rec,folio_oc,clave,fecha,cantidad').order('folio_oc').order('clave').order('fecha')).then(async L=>{const fx=await P.entradasFuera(sb);return fx&&fx.size?L.filter(r=>!fx.has(Number(r.folio_rec))):L;}),
       todo(()=>sb.from('plan_oc_lineas').select('folio,clave,fecha_oc,cantidad_ped,cantidad_pend,proveedor,entrega_directa,cancelada,cerrada_en').order('folio').order('clave'))]);S.ocLin=lin;
     const OL=new Map();lin.forEach(l=>{const key=l.folio+'|'+l.clave;if(!OL.has(key))OL.set(key,l);});
     const RR=new Map();rec.forEach(r=>{if(r.folio_oc==null)return;const key=r.folio_oc+'|'+r.clave;(RR.get(key)||RR.set(key,[]).get(key)).push(r);});
