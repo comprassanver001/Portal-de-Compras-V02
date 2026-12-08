@@ -40,6 +40,7 @@
     soloTiempos:true,       // solo claves que vienen en el archivo de tiempos
     exMin1:true,            // existencia negativa o menor a 1 = 0
     exMinBV:true,           // si no alcanza para 1 unidad básica de venta (bolsa, paquete, rollo…) la existencia cuenta como 0 = faltante
+    margenBV:3,             // % de tolerancia para claves que se miden (metro, kilo, m2…): 249.9 m de un rollo de 250 sí cuenta
     exEntero:true,          // existencia redondeada al entero como el Detalle (los .5 al número par)
     sucursales:['SANVER'],  // sucursal de las OCs del RP01-23
     provFueraBO:[],         // proveedores cuyas OCs no cuentan en el BO (p. ej. OTROS INGRESOS)
@@ -226,7 +227,8 @@
       var ex=u.ex==null?0:u.ex;if(cfg.exMin1&&ex<1)ex=0;if(cfg.exEntero)ex=C.redondeo(ex);
       // Unidad básica de venta: piezas de la mínima que forman 1 unidad de venta (p. ej. bolsa de 20 piezas → 20)
       var fBV=u.pzBV>0&&u.pzMin>0?Math.round(u.pzBV/u.pzMin*10000)/10000:1,exSis=ex,bajoBV=false;
-      if(cfg.exMinBV&&fBV>1&&ex>0&&ex<fBV){ex=0;bajoBV=true;}
+      var tol=u.umin&&u.umin!=='PIEZA'?(Number(cfg.margenBV)||0)/100:0;  // la tolerancia solo aplica a lo que se mide; en piezas no
+      if(cfg.exMinBV&&fBV>1&&ex>0&&ex<fBV*(1-tol)-1e-9){ex=0;bajoBV=true;}
       var b=Math.round((bo.get(k)||0)*1000)/1000;
       var rot=t?t.rot:'',motivo='';
       if(cfg.sinCompra){

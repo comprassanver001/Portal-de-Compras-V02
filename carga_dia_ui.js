@@ -54,6 +54,7 @@
     ['soloTiempos','si','Solo claves que vienen en el archivo de tiempos','Una clave dada de alta que todavía no tiene tiempo de entrega ni objetivo no entra.'],
     ['exMin1','si','Existencia negativa o menor a 1 = 0',''],
     ['exMinBV','si','Existencia menor a 1 unidad básica de venta = 0 (faltante)','Para claves que se venden por bolsa, paquete, rollo, caja… (RP03-08: piezas por unidad básica de venta mayor que por unidad mínima). Si lo que hay no completa 1 unidad de venta, no se puede vender: cuenta como 0 aunque en mínima haya más de 1.'],
+    ['margenBV','num','Tolerancia (%) para claves que se miden','Solo cuando la unidad mínima no es PIEZA (metro, kilo, metro2…). Con 3%, 249.9 m de un rollo de 250 m cuentan como 1 rollo. En piezas no hay tolerancia.'],
     ['exEntero','si','Existencia redondeada al entero','Como el Detalle: los .5 se redondean al número par (120.5 → 120, 121.5 → 122). Sin esta opción se quedan los decimales.'],
     ['sucursales','lista','Sucursales de las OCs que cuentan (RP01-23)','El RP01-23 trae también REFACCIONES SANVER y PROVEEDORA DE OFICINAS.'],
     ['provFueraBO','lista','Proveedores cuyas OCs no cuentan en el BO','Por ejemplo OTROS INGRESOS (sobrantes). Vacío = cuentan todos, como hoy.'],
