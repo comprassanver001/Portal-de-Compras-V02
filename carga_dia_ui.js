@@ -13,12 +13,12 @@
   var DIARIOS=['rp0308','rp0123','rp0116','rp0124','rp0107'],PERIOD=['tiempos','rp0609'];
   // Reportes periódicos que en este ambiente se siguen tomando de lo cargado en producción
   var PROD=[
-    {rep:'Plantilla de ventas mensuales (VENTAS_SANVER, VENTAS_MF, VENTAS_MAYOREO, VENTAS_MF_SUCURSALES, BASE DE NEGOCIO, CONVERSIONES)',frec:'al cierre de cada mes',cubre:'Venta de cada mes cerrado por clave: base de la demanda, red de tiendas, familias de temporada y conversiones. El mes en curso se actualiza con las ventas acumuladas diarias',donde:'Se carga abajo en «1 · Ventas mensuales»',q:function(){return sb.from('plan_ventas').select('actualizado_en').order('actualizado_en',{ascending:false}).limit(1);},k:'actualizado_en'},
-    {rep:'EXISTENCIAS_AL_… (Mas Ferre)',frec:'cada tercer día',cubre:'Existencia de tiendas por clave y por sucursal',q:function(){return sb.from('plan_inventario_mf').select('fecha_corte').limit(1);},k:'fecha_corte'},
-    {rep:'BASE DE NEGOCIO (número base de Mas Ferre)',frec:'semanal',cubre:'Número base de cada clave en tiendas',q:function(){return sb.from('plan_mf_base').select('actualizado_en').order('actualizado_en',{ascending:false}).limit(1);},k:'actualizado_en'},
-    {rep:'Base producción',frec:'cuando cambie (cada 1 o 2 meses)',cubre:'Insumos de cada producto que fabrica SANVER',q:function(){return sb.from('plan_config').select('actualizado_en').eq('id','base_produccion').limit(1);},k:'actualizado_en'},
-    {rep:'Informacion_de_empaques (INNER / MASTER)',frec:'cuando cambie',cubre:'Empaques para redondear la propuesta',q:function(){return sb.from('plan_empaques').select('actualizado_en').order('actualizado_en',{ascending:false}).limit(1);},k:'actualizado_en'},
-    {rep:'Claves sustituidas',frec:'cuando cambie la lista',cubre:'Clave vigente que suma la venta de sus claves anteriores',q:function(){return sb.from('plan_sustituciones').select('cargado_en').order('cargado_en',{ascending:false}).limit(1);},k:'cargado_en'},
+    {rep:'Plantilla de ventas mensuales (VENTAS_SANVER, VENTAS_MF, VENTAS_MAYOREO, VENTAS_MF_SUCURSALES, BASE DE NEGOCIO, CONVERSIONES)',frec:'al cierre de cada mes',cubre:'Venta de cada mes cerrado por clave: base de la demanda, red de tiendas, familias de temporada y conversiones. El mes en curso se actualiza con las ventas acumuladas diarias',donde:'Abajo: «Ventas mensuales»',q:function(){return sb.from('plan_ventas').select('actualizado_en').order('actualizado_en',{ascending:false}).limit(1);},k:'actualizado_en'},
+    {rep:'EXISTENCIAS_AL_… (Mas Ferre)',donde:'Abajo: «Existencias MF»',frec:'cada tercer día',cubre:'Existencia de tiendas por clave y por sucursal',q:function(){return sb.from('plan_inventario_mf').select('fecha_corte').limit(1);},k:'fecha_corte'},
+    {rep:'BASE DE NEGOCIO (número base de Mas Ferre)',donde:'Abajo: «Número base de Mas Ferre»',frec:'semanal',cubre:'Número base de cada clave en tiendas',q:function(){return sb.from('plan_mf_base').select('actualizado_en').order('actualizado_en',{ascending:false}).limit(1);},k:'actualizado_en'},
+    {rep:'Base producción',donde:'Se arrastra arriba (archivo con la hoja «Base produccion»)',frec:'cuando cambie (cada 1 o 2 meses)',cubre:'Insumos de cada producto que fabrica SANVER',q:function(){return sb.from('plan_config').select('actualizado_en').eq('id','base_produccion').limit(1);},k:'actualizado_en'},
+    {rep:'Informacion_de_empaques (INNER / MASTER)',donde:'Abajo: «Empaques INNER / MASTER»',frec:'cuando cambie',cubre:'Empaques para redondear la propuesta',q:function(){return sb.from('plan_empaques').select('actualizado_en').order('actualizado_en',{ascending:false}).limit(1);},k:'actualizado_en'},
+    {rep:'Claves sustituidas',donde:'Abajo: «Claves sustituidas»',frec:'cuando cambie la lista',cubre:'Clave vigente que suma la venta de sus claves anteriores',q:function(){return sb.from('plan_sustituciones').select('cargado_en').order('cargado_en',{ascending:false}).limit(1);},k:'cargado_en'},
     {rep:'Plantilla de venta diaria SANVER (mayoreo y distribución)',frec:'mensual',cubre:'Picos de venta y ritmo diario del pronóstico del laboratorio (el cálculo diario del portal no la usa)',q:function(){return sb.from('lab_venta_dia_mes').select('cargado_en').order('cargado_en',{ascending:false}).limit(1);},k:'cargado_en',donde:'Se carga en el Laboratorio → «Venta diaria»'}
   ];
 
@@ -46,7 +46,7 @@
       return'<tr><td><b>'+E(t.reporte)+'</b></td><td>'+E(t.frec)+'</td><td class="txt">'+E(t.cubre)+'</td><td class="txt">'+est+'</td></tr>';}).join('');
     h+=PROD.map(function(p,i){return'<tr class="prod"><td><b>'+E(p.rep)+'</b></td><td>'+E(p.frec)+'</td><td class="txt">'+E(p.cubre)+'</td><td class="txt"><span class="d" id="cd-p'+i+'">…</span></td></tr>';}).join('');
     $('cd-per').innerHTML=h;
-    PROD.forEach(function(p,i){p.q().then(function(r){var v=r.data&&r.data[0]&&r.data[0][p.k];var w=p.donde?p.donde+' · ':'';$('cd-p'+i).textContent=w+(v?'última carga del '+String(v).slice(0,10):'sin fecha de carga');}).catch(function(){$('cd-p'+i).textContent=p.donde||'Se usa la carga de producción';});});
+    PROD.forEach(function(p,i){p.q().then(function(r){var v=r.data&&r.data[0]&&r.data[0][p.k];var w=p.donde?p.donde+' · ':'';if(p.rep==='Base producción'&&CD.guard.base_prod){$('cd-p'+i).textContent=w+'cargada en la prueba el '+String(CD.guard.base_prod.cargado_en||'').slice(0,10)+' ('+F(CD.guard.base_prod.filas)+' renglones)';return;}$('cd-p'+i).textContent=w+(v?'última carga en producción del '+String(v).slice(0,10):'sin fecha de carga');}).catch(function(){$('cd-p'+i).textContent=p.donde||'Se usa la carga de producción';});});
   }
   // Variables
   var V=[
@@ -155,7 +155,16 @@
           if(r.id==='rp0124'){log.msg('   Periodo del '+(d.desde||'?')+' al '+(d.hasta||'?')+' · '+Object.keys(d.estatus).map(function(e){return e+' '+F(d.estatus[e]);}).join(' · ')+' folios');
             CD.D.rp0124=C.fusionarEntradas(CD.D.rp0124,d);await guardarPeriodico('rp0124',CD.D.rp0124,f.name,d.hasta,log);}
           if(PERIOD.indexOf(r.id)>=0)await guardarPeriodico(r.id,d,f.name,CD.arch[r.id].fecha,log);}
-        if(!n)log.msg('   ⚠️ No reconocí ninguno de los reportes en este archivo (revisa que sea el reporte tal como sale del sistema).','w');}
+        var nombres=hs.map(function(x){return P.norm(x.nombre);});
+        if(nombres.indexOf('BASE PRODUCCION')>=0){var bp=null;try{var wbx={SheetNames:hs.map(function(x){return x.nombre;}),Sheets:{}};hs.forEach(function(x){wbx.Sheets[x.nombre]=XLSX.utils.aoa_to_sheet(x.aoa);});bp=P.baseProduccion(wbx);}catch(e){}
+          if(bp&&bp.length){n++;CD.D.baseProd=bp;var rb=await sb.from('lab_carga_archivo').upsert({tipo:'base_prod',nombre:f.name,filas:bp.length,datos:bp,cargado_en:new Date().toISOString()},{onConflict:'tipo'});
+            if(!rb.error)CD.guard.base_prod={filas:bp.length,cargado_en:new Date().toISOString()};
+            log.msg('   ✓ Base producción: '+F(new Set(bp.map(function(x){return x[0];})).size)+' productos'+(rb.error?' (no se guardó para los siguientes días: '+rb.error.message+')':' · guardada: se usa hasta que subas otra'));}}
+        if(!n){var dest=destinoPeriodico(f.name,nombres);
+          if(dest){var inp=$(dest[0]);try{var dt=new DataTransfer();dt.items.add(f);inp.files=dt.files;}catch(e){}
+            var card=inp.closest('.card');if(card){card.style.outline='3px solid #f5a623';card.style.outlineOffset='2px';setTimeout(function(){card.style.outline='';},15000);}
+            log.msg('   ➜ Es «'+dest[1]+'»: lo dejé puesto en su tarjeta de Cargas periódicas (marcada en naranja); presiona su botón para cargarlo. En el ambiente de prueba esas tarjetas no guardan: se usa lo cargado en producción.','w');}
+          else log.msg('   ⚠️ No reconocí ninguno de los reportes en este archivo (revisa que sea el reporte tal como sale del sistema).','w');}}
       catch(e){log.msg('   ❌ '+(e.message||e),'e');}}
     var fs=DIARIOS.map(function(id){return CD.arch[id]&&CD.arch[id].fecha;}).filter(Boolean).sort();
     if(fs.length&&!$('cd-fecha').dataset.manual){$('cd-fecha').value=C.corteDeConsulta(fs[0]);log.msg('📅 Fecha del corte: '+C.corteDeConsulta(fs[0])+' (los reportes se consultaron el '+fs[0]+'; el Excel maestro de un día se arma con los reportes del día siguiente). Cámbiala si no es así.');}
@@ -171,6 +180,17 @@
     log.msg('   💾 Guardado: los siguientes días se usa este archivo hasta que subas uno nuevo.');
   }
 
+  // Archivos periódicos que todavía se cargan con su tarjeta: por el nombre de sus hojas o del archivo
+  function destinoPeriodico(nombre,hojas){var N=P.norm(nombre);
+    if(hojas.indexOf('VENTAS_SANVER')>=0)return['f-ventas','Ventas mensuales'];
+    if(/EXISTENCIAS[ _]AL/.test(N))return['f-mf','Existencias MF'];
+    if(/EMPAQUE/.test(N)&&hojas.indexOf('BD')>=0)return['f-emp','Empaques INNER / MASTER'];
+    if(/NUMERO.?BASE|BASE.?DE.?NEGOCIO/.test(N)||hojas.indexOf('BASE DE NEGOCIO')>=0)return['f-mfb','Número base de Mas Ferre'];
+    if(/SUSTITU|VIGENTES/.test(N))return['f-sust','Claves sustituidas'];
+    if(/RESGUARDO/.test(N))return['f-resg','Inventario en resguardo'];
+    if(/ORIGEN/.test(N))return['f-ori','Origen de recolección'];
+    if(/COMPRAS.?POR.?ID/.test(N))return['f-ed','Compras: entregas directas y costos'];
+    return null;}
   // ── Iniciar (al entrar a Admin) ──
   window.cdIniciar=async function(){
     if(!$('cd-dia'))return;
@@ -179,8 +199,8 @@
     try{var r=await sb.from('lab_carga_config').select('valor,actualizado_por,actualizado_en').eq('id','cargas').maybeSingle();if(r.error)throw r.error;if(r.data){CD.cfg=C.cfg(r.data.valor);CD.cfgPor={por:r.data.actualizado_por,en:r.data.actualizado_en};}}
     catch(e){CD.tablas=false;$('cd-sql').style.display='block';}
     CD.cfgGuardada=C.cfg(CD.cfg);pintarVars();
-    try{var g=await sb.from('lab_carga_archivo').select('tipo,nombre,fecha_reporte,filas,datos,cargado_por,cargado_en');if(g.error)throw g.error;
-      (g.data||[]).forEach(function(x){CD.guard[x.tipo]=x;if(!CD.D[x.tipo])CD.D[x.tipo]=C.expandir(x.tipo,x.datos);});}
+    try{var g=await sb.from('lab_carga_archivo').select('tipo,nombre,fecha_reporte,filas,datos,cargado_por,cargado_en').in('tipo',['tiempos','rp0609','rp0124','base_prod']);if(g.error)throw g.error;
+      (g.data||[]).forEach(function(x){if(x.tipo==='base_prod'){CD.guard.base_prod=x;CD.D.baseProd=x.datos;return;}if(/^pub_/.test(x.tipo))return;CD.guard[x.tipo]=x;if(!CD.D[x.tipo])CD.D[x.tipo]=C.expandir(x.tipo,x.datos);});}
     catch(e){CD.tablas=false;$('cd-sql').style.display='block';}
     pintarPeriodicas();
     try{var dd=await sb.from('dias_cargados').select('fecha').order('fecha',{ascending:false}).limit(8);$('cd-fprod').textContent=(dd.data||[]).length?'Días con Excel maestro en producción: '+dd.data.map(function(x){return String(x.fecha).slice(0,10);}).join(', '):'';}catch(e){}
@@ -280,7 +300,9 @@
       XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(C.aoaProductos(CD.D,A)),'Productos Incluidos en');
       XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(C.aoaOCs(CD.D,A)),'RP01-23 Ordenes de Compra');
       var filas=[].concat([...(P.detalle(wb).get(fecha)||new Map()).values()]);
-      await baseProduccion(null,ctx,log);await leerOcTipo(log);
+      if(CD.D.baseProd&&CD.D.baseProd.length){ctx.bom=P.bomInsumos(CD.D.baseProd);var nP=P.aplicarProduccion(ctx);log.msg('🏭 Base de producción de la prueba: consumo sumado a '+F(nP)+' insumos.');}
+      else await baseProduccion(null,ctx,log);
+      await leerOcTipo(log);
       try{ctx.boFrac=P.fracBoCEDI(P.ocLineas(wb),P.ocEncabezados(wb),await cargarSinED());}catch(e){log.msg('⚠️ BO de entregas directas: '+e.message,'w');}
       var ix=null;try{ix=(await sb.from('plan_publicacion').select('resumen').eq('id','dias').maybeSingle()).data;}catch(e){}
       var dias=Object.keys((ix&&ix.resumen&&ix.resumen.fechas)||{}).sort(),ant=dias.filter(function(d){return d<fecha;}).pop();

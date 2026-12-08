@@ -72,9 +72,9 @@ tr.prod td{color:#4a5672}
 </div>
 
 <main id="app" style="display:none">
-  <div class="note">Esta página solo escribe en las tablas <b>plan_</b>. No modifica el portal actual ni sus tablas. Cada carga se puede repetir: sobrescribe, no duplica.</div>
+  
 
-  <h2 class="secc">Carga del día con los reportes del sistema <small style="color:var(--tx2);font-weight:400">· solo en el ambiente de prueba, para comparar contra producción</small></h2>
+  <h2 class="secc">1 · Cargas diarias <small style="color:var(--tx2);font-weight:400">· todos los días, una vez, con los reportes tal como salen del sistema</small></h2>
   <div class="note" id="cd-sql" style="display:none">Para guardar las variables, los reportes periódicos, el historial de comparaciones y las ventas diarias, corre <b>lab_tablas_07.sql</b> y <b>lab_tablas_08.sql</b> en Supabase (proyecto «Portal de operaciones compras»). Sin esas tablas todo funciona, pero solo dura mientras la página esté abierta.</div>
   <div class="card" style="border:2px solid var(--navy2)">
     <h2><span class="n">📅</span>Cargas diarias <small style="color:var(--tx2);font-weight:400">· todos los días, una vez</small></h2>
@@ -85,11 +85,96 @@ tr.prod td{color:#4a5672}
     <p class="d" id="cd-fprod" style="margin-top:6px"></p>
     <div class="log" id="log-cd"></div>
   </div>
+  <h2 class="secc">2 · Cargas periódicas <small style="color:var(--tx2);font-weight:400">· cada vez que se actualiza la información; también se pueden arrastrar a la zona de arriba</small></h2>
   <div class="card">
-    <h2><span class="n">🗂️</span>Cargas periódicas <small style="color:var(--tx2);font-weight:400">· cada vez que se actualiza la información</small></h2>
-    <p class="d">Se suben en la misma zona de arriba. Los dos primeros se guardan aparte en este ambiente y se usan todos los días hasta que subas uno nuevo. Los demás se siguen cargando en producción como hoy (sus tarjetas están abajo) y la prueba usa lo que ya está cargado ahí.</p>
+    <h2><span class="n">🗂️</span>Resumen de cargas periódicas <small style="color:var(--tx2);font-weight:400">· cada vez que se actualiza la información</small></h2>
+    <p class="d">Resumen de lo que se sube cuando cambia la información. El archivo de tiempos, el RP06-09 y la Base producción se arrastran a la zona de Cargas diarias y se guardan en la prueba. Los demás tienen su tarjeta aquí abajo; si los arrastras arriba, el portal los reconoce y los deja puestos en su tarjeta. <b>En el ambiente de prueba esas tarjetas no guardan</b> (solo lectura): la prueba usa lo que ya está cargado en producción.</p>
     <div class="scroll" style="max-height:none"><table class="cdt"><thead><tr><th>Reporte</th><th>Cada cuándo</th><th>Qué cubre</th><th>Estado</th></tr></thead><tbody id="cd-per"></tbody></table></div>
   </div>
+  <div class="card">
+    <h2><span class="n">📈</span>Ventas mensuales <small style="color:var(--tx2);font-weight:400">· mensual</small></h2>
+    <p class="d">Archivo <b>Plantilla_Ventas_Mensuales.xlsx</b> (hojas VENTAS_SANVER, VENTAS_MF y VENTAS_MAYOREO; también CONVERSIONES si la trae). El mayoreo y las conversiones se usan para detectar el llenado de tiendas. Reemplaza los meses que vengan en el archivo; los demás meses de la base no se tocan.</p>
+    <div class="row"><input type="file" id="f-ventas" accept=".xlsx"><button onclick="run('ventas')">Cargar ventas</button></div>
+    <div class="log" id="log-ventas"></div>
+  </div>
+
+  <div class="card">
+    <h2><span class="n">🏪</span>Existencias MF <small style="color:var(--tx2);font-weight:400">· cada 3er día</small></h2>
+    <p class="d">Archivo <b>EXISTENCIAS_AL_….xlsx</b> (hoja Existencias). Suma todas las sucursales por clave, reemplaza el último corte y registra las claves en cero como días agotados de MF.</p>
+    <div class="row"><input type="file" id="f-mf" accept=".xlsx"><button onclick="run('mf')">Cargar existencias MF</button></div>
+    <div class="log" id="log-mf"></div>
+  </div>
+
+  <div class="card">
+    <h2><span class="n">🏬</span>Número base de Mas Ferre <small style="color:var(--tx2);font-weight:400">· cuando cambie</small></h2>
+    <p class="d">Inventario que deben mantener <b>entre todas las tiendas MF</b> por clave (fijo). En el Cálculo diario: si MF tiene más de <b>4 meses</b> de inventario y su existencia está arriba de su número base, se marca <b>revisar con gerencia</b> (devolución estratégica) con excedente = existencia MF − número base. Si MF está abajo de su base, la ficha muestra cuánto falta por distribuir a tiendas (informativo, no cambia la propuesta). Claves sin número base siguen la regla de meses. Archivo con columnas <b>Clave</b> y <b>Número base</b>; cada carga reemplaza la lista completa.</p>
+    <div class="row"><input type="file" id="f-mfb" accept=".xlsx,.xls,.csv"><button onclick="run('mfb')">Cargar número base</button><button class="sec" onclick="plantillaMFB()">⬇ Plantilla</button><span class="d" id="mfb-res"></span></div>
+    <div class="log" id="log-mfb"></div>
+  </div>
+  <div class="card">
+    <h2><span class="n">🧰</span>Empaques INNER / MASTER <small style="color:var(--tx2);font-weight:400">· cuando cambie</small></h2>
+    <p class="d">Archivo <b>Informacion_de_empaques.xlsx</b> (hoja BD). Solo las claves VALIDO se usarán para redondear.</p>
+    <div class="row"><input type="file" id="f-emp" accept=".xlsx"><button onclick="run('emp')">Cargar empaques</button></div>
+    <div class="log" id="log-emp"></div>
+  </div>
+
+  <div class="card">
+    <h2><span class="n">🔁</span>Claves sustituidas <small style="color:var(--tx2);font-weight:400">· cuando cambie la lista</small></h2>
+    <p class="d">Archivo <b>Claves vigentes y sustituidas</b>: a la izquierda la clave vigente (IDART en azul) y a la derecha la o las claves originales que sustituyó (IDART en naranja). Columna <b>ESTATUS</b>: <b>SUSTITUTO</b> = se suma su venta; <b>EQUIVALENTE</b> y <b>REVISAR</b> = solo se muestran en la ficha, su venta no se suma; <b>BAJA</b> = no se considera. En el Cálculo diario la clave vigente <b>suma la venta de sus claves originales sustitutas</b> (ventas SANVER y MF y compras de entrega directa) para tener su historial completo. Si una original tiene varias sustitutas, a cada una le toca la venta dividida en partes iguales. Cada carga <b>reemplaza la lista completa</b>.</p>
+    <p class="d"><b>Unidad distinta:</b> si la clave vigente y la original venden en escalas muy diferentes (más de 10 veces, p. ej. una en mililitros y otra en piezas), la venta de la original <b>no se suma</b> hasta capturar su factor de conversión. Baja la lista, llena la columna FACTOR (1 unidad de la original = FACTOR unidades de la vigente) y súbela aquí mismo; solo actualiza los factores.</p>
+    <div class="row"><input type="file" id="f-sust" accept=".xlsx,.xls"><button onclick="run('sust')">Cargar sustituciones o factores</button><button class="sec" onclick="run('sustx')">⬇ Pares con unidad distinta</button></div>
+    <div class="log" id="log-sust"></div>
+    <div class="log" id="log-sustx"></div>
+    <div id="sust-res" class="d" style="margin-top:8px"></div>
+  </div>
+  <div class="card">
+    <h2><span class="n">📦</span>Inventario en resguardo con proveedores <small style="color:var(--tx2);font-weight:400">· cuando el proveedor reporte saldo</small></h2>
+    <p class="d">Mercancía nuestra que el proveedor tiene guardada fuera del CEDI. Se <b>suma a la existencia</b> en el Cálculo diario: meses de inventario, estatus (una clave con 0 en el CEDI y resguardo ya no es faltante) y propuesta de compra. Cada saldo cuenta <b>30 días</b> desde su fecha de corte; después deja de sumar hasta que se actualice. Si la mercancía también sigue pendiente en la OC, marca <b>Descontar del BO = SI</b> para no contarla dos veces.<br>
+    Al subir un archivo se <b>reemplaza el saldo de los proveedores que trae</b> (los demás no se tocan); cantidad 0 quita la clave. Se aplica en el siguiente Cálculo diario.</p>
+    <div class="row"><button class="sec" onclick="plantillaResg()">⬇ Plantilla (con lo cargado hoy)</button><input type="file" id="f-resg" accept=".xlsx,.xls,.csv"><button onclick="run('resg')">Cargar resguardo</button></div>
+    <div class="log" id="log-resg"></div>
+    <div id="resg-lista" style="margin-top:10px"></div>
+  </div>
+  <div class="card">
+    <h2><span class="n">🌏</span>Compra nacional e importación <small style="color:var(--tx2);font-weight:400">· claves con dos proveedores (p. ej. BYP y China)</small></h2>
+    <p class="d">Claves que se compran de dos formas: <b>nacional</b> (del stock que tiene el proveedor nacional) e <b>importación</b>. Cada forma tiene su proveedor, <b>tiempo de entrega</b> y <b>meses objetivo</b> (en meses, como la hoja Detalle; vacío = se usa el de la hoja Detalle). <b>Mínimo por contenedor</b> = piezas (unidad del portal) de un contenedor o mínimo de compra de importación. En Propuestas de compra el comprador crea un folio <b>Nacional</b> o uno de <b>Importación</b> con estas claves. El estatus oficial, las alarmas, el Target y el bono no cambian (siguen con la hoja Detalle).<br>
+    Al cargar se agregan o actualizan las claves del archivo; una clave con todo vacío (sin proveedores ni tiempos) se quita. Marca «reemplazar todo» para borrar la lista anterior.</p>
+    <div class="row" style="margin-top:6px"><button class="sec" onclick="run('dual_baja')">⬇ Plantilla / lista actual</button><input type="file" id="f-dual" accept=".xlsx,.xls,.csv"><label class="d"><input type="checkbox" id="dual-rem"> reemplazar todo</label><button onclick="run('dual')">Cargar claves</button></div>
+    <div class="log" id="log-dual"></div>
+    <p class="d" style="margin-top:12px"><b>Stock disponible en el proveedor nacional</b> (es del proveedor, <b>no es nuestro</b>: no se suma a la existencia ni cambia el estatus; si es mercancía ya pagada va en «Inventario en resguardo»). Es el <b>tope</b> de la propuesta nacional y en la de importación cuenta como cobertura. Cada saldo cuenta <b>30 días</b> desde su fecha de corte. Al subir un archivo se reemplaza el saldo de los proveedores que trae; cantidad 0 quita la clave.</p>
+    <div class="row" style="margin-top:6px"><button class="sec" onclick="run('stk_baja')">⬇ Plantilla (con lo cargado hoy)</button><input type="file" id="f-stk" accept=".xlsx,.xls,.csv"><button onclick="run('stk')">Cargar stock</button></div>
+    <div class="log" id="log-stk"></div>
+    <div id="dual-res" class="d" style="margin-top:8px"></div>
+  </div>
+  <div class="card">
+    <h2><span class="n">🚛</span>Origen de recolección por clave <small style="color:var(--tx2);font-weight:400">· cuando cambie</small></h2>
+    <p class="d">Claves que se recogen con el proveedor y desde qué <b>origen</b> (MONTERREY, GUADALAJARA, CDMX…). En <b>Propuestas de compra</b> sale la columna Origen y el filtro para jalar todas las claves de un origen; en el <b>Calendario de pedidos</b> se puede agrupar por origen.
+      Excel con columnas <b>Clave</b> y <b>Origen</b> (opcional <b>Notas</b>). Al cargar se agregan o actualizan esas claves; una clave con Origen vacío se quita. Marca «reemplazar todo» para borrar la lista anterior.</p>
+    <div class="row" style="margin-top:6px"><input type="file" id="f-ori" accept=".xlsx,.xls,.csv"><label class="d"><input type="checkbox" id="ori-rem"> reemplazar todo</label><button onclick="run('ori')">Cargar orígenes</button><button class="sec" onclick="run('ori_baja')">⬇ Plantilla / lista actual</button><span class="d" id="ori-res"></span></div>
+    <div class="log" id="log-ori"></div>
+  </div>
+  <div class="card">
+    <h2><span class="n">🗓️</span>Calendario de pedidos: proveedor por clave y reglas <small style="color:var(--tx2);font-weight:400">· conforme se tenga la información</small></h2>
+    <p class="d">El calendario agrupa las claves por proveedor con esta prioridad: <b>1) catálogo cargado aquí</b> → 2) proveedor aprobado vigente en Comparativos → 3) proveedor de la última OC → 4) marca (si no hay nada más).
+      Genera la lista, revísala y escribe en <b>Proveedor confirmado</b> solo lo que quieras fijar (lo vacío se sigue resolviendo solo). Al cargar se agregan o actualizan esas claves; marca «reemplazar todo» para borrar el catálogo anterior.</p>
+    <div class="row" style="margin-top:6px"><button class="sec" onclick="run('prov_lista')">⬇ Generar lista proveedor por clave</button>
+      <input type="file" id="f-provcat" accept=".xlsx,.xls,.csv"><label class="d"><input type="checkbox" id="provcat-rem"> reemplazar todo</label><button onclick="run('prov_cat')">Cargar catálogo</button><span class="d" id="provcat-res"></span></div>
+    <p class="d" style="margin-top:10px"><b>Reglas por proveedor</b> (todo opcional, se puede cargar poco a poco; lo vacío es automático): ciclo en días (vacío = semanal, quincenal o mensual según su valor de compra), días fijos de pedido (p. ej. LUN,JUE), mínimo de compra $ o piezas, flete completo y su monto, tiempo de entrega real en días (vacío = el de cada clave).</p>
+    <div class="row" style="margin-top:6px"><button class="sec" onclick="run('prov_plant')">⬇ Plantilla de reglas con los proveedores actuales</button>
+      <input type="file" id="f-provreg" accept=".xlsx,.xls,.csv"><button onclick="run('prov_reg')">Cargar reglas</button><span class="d" id="provreg-res"></span></div>
+    <div class="log" id="log-prov"></div>
+  </div>
+  <div class="card">
+    <h2><span class="n">🧾</span>Compras: entregas directas y costos (temporal) <small style="color:var(--tx2);font-weight:400">· mensual</small></h2>
+    <p class="d"><b>Temporal:</b> se seguirá subiendo hasta que la venta por entrega directa salga del RP01-07 diario con las observaciones del RP01-23. Archivo <b>Compras_por_ID.xlsx</b>. Toma las filas ENTREGAS DIRECTAS y las suma por clave y mes; en el cálculo se <b>restan de la venta</b> de ese mes desde enero 2024 (si la venta es menor, el mes queda en 0). Reemplaza los meses que vengan en el archivo. También guarda el <b>costo unitario de compra</b> de cada clave (TOTAL ÷ CANT REC de sus últimos 3 meses con compra), que se usa para medir la afectación en dinero de las claves críticas.</p>
+    <div class="row"><input type="file" id="f-ed" accept=".xlsx"><button onclick="run('ed')">Cargar compras ED</button></div>
+    <p class="d" style="margin-top:12px"><b>Entregas directas que el archivo trae como "ENTREGA EN CEDI"</b> (p. ej. a un lugar sin sucursal como Rayón). Desde que el portal sigue las OCs, las recepciones de OCs marcadas como entrega directa por <b>Lugares/Frases</b> se restan solas de la venta de su mes. Para meses anteriores captúralas aquí: una por renglón <b>clave, AAAA-MM, cantidad, nota</b> (p. ej. <span style="font-family:monospace">30871, 2026-08, 328, OC 113345 Rayón</span>).</p>
+    <div class="row" style="align-items:flex-start"><textarea id="ed-man" rows="4" style="width:460px;font-family:monospace;font-size:12px" placeholder="30871, 2026-08, 328, OC 113345 Rayón"></textarea>
+      <div style="align-self:flex-end"><button onclick="guardarEDManual()">Guardar ajustes</button><div class="d" id="ed-man-res" style="margin-top:6px;max-width:360px"></div></div></div>
+    <div class="log" id="log-ed"></div>
+  </div>
+
+  <h2 class="secc">3 · Variables y reglas <small style="color:var(--tx2);font-weight:400">· qué información se toma y cómo se interpreta; se guardan con autorización</small></h2>
   <div class="card">
     <h2><span class="n">⚙️</span>Variables de la carga <small style="color:var(--tx2);font-weight:400">· qué información se toma de los reportes</small></h2>
     <p class="d">Vienen puestas como trabaja hoy el Excel maestro. Si cambias algo y lo guardas, el resultado de abajo muestra cuánto se mueve contra producción.</p>
@@ -101,71 +186,6 @@ tr.prod td{color:#4a5672}
     <div id="cd-x"><select id="cdx-tipo"><option value="clave">Clave fuera de la carga</option><option value="oc">OC fuera del BO (folio)</option><option value="indicadores">Clave fuera de indicadores y bono</option></select><input type="text" id="cdx-valor" placeholder="Clave o folio" style="width:120px"><input type="text" id="cdx-motivo" placeholder="Motivo" style="flex:1;min-width:200px"><label class="d">Desde</label><input type="date" id="cdx-desde"><label class="d">Hasta</label><input type="date" id="cdx-hasta"><button class="sec" onclick="cdAgregarExcl()">Agregar</button></div>
     <div class="row" style="margin-top:14px"><button onclick="cdGuardarVars()">Guardar variables (PIN)</button><button class="sec" onclick="cdVarsDefecto()">Volver a como trabaja el Excel maestro</button><span class="d" id="cd-vmsg"></span></div>
   </div>
-  <div class="card" id="cd-res-card" style="display:none">
-    <h2><span class="n">📊</span>Resultado: carga nueva contra producción</h2>
-    <div id="cd-res"></div>
-  </div>
-  <div class="card">
-    <h2><span class="n">🗓️</span>Historial de días comparados</h2>
-    <div id="cd-pub"></div>
-    <div id="cd-hist"><p class="d">…</p></div>
-  </div>
-  <div id="cd-pinbg" style="display:none;position:fixed;inset:0;background:rgba(15,23,42,.45);z-index:60;align-items:center;justify-content:center">
-    <div class="card" style="width:360px;margin:0">
-      <h2>Autorizar cambio de variables</h2><p class="d" id="cd-pin-txt">Solo el Jefe de Compras o el Gerente.</p>
-      <select id="cd-pin-u" style="width:100%;padding:8px;border:1.5px solid #c9d4f0;border-radius:8px"></select>
-      <input type="password" id="cd-pin-p" placeholder="PIN" inputmode="numeric" autocomplete="off" style="width:100%;margin-top:6px" onkeydown="if(event.key==='Enter')cdPinOk()">
-      <p class="d" id="cd-pin-err" style="color:var(--err);margin-top:6px"></p>
-      <div class="row" style="justify-content:flex-end"><button class="sec" onclick="cdPinCerrar()">Cancelar</button><button id="cd-pin-btn" onclick="cdPinOk()">Confirmar</button></div>
-    </div>
-  </div>
-  <h2 class="secc">Cargas actuales <small style="color:var(--tx2);font-weight:400">· como hoy en producción</small></h2>
-
-  <div class="card">
-    <h2><span class="n">1</span>Ventas mensuales <small style="color:var(--tx2);font-weight:400">· mensual</small></h2>
-    <p class="d">Archivo <b>Plantilla_Ventas_Mensuales.xlsx</b> (hojas VENTAS_SANVER, VENTAS_MF y VENTAS_MAYOREO; también CONVERSIONES si la trae). El mayoreo y las conversiones se usan para detectar el llenado de tiendas. Reemplaza los meses que vengan en el archivo; los demás meses de la base no se tocan.</p>
-    <div class="row"><input type="file" id="f-ventas" accept=".xlsx"><button onclick="run('ventas')">Cargar ventas</button></div>
-    <div class="log" id="log-ventas"></div>
-  </div>
-
-  <div class="card">
-    <h2><span class="n">2</span>Existencias MF <small style="color:var(--tx2);font-weight:400">· cada 3er día</small></h2>
-    <p class="d">Archivo <b>EXISTENCIAS_AL_….xlsx</b> (hoja Existencias). Suma todas las sucursales por clave, reemplaza el último corte y registra las claves en cero como días agotados de MF.</p>
-    <div class="row"><input type="file" id="f-mf" accept=".xlsx"><button onclick="run('mf')">Cargar existencias MF</button></div>
-    <div class="log" id="log-mf"></div>
-  </div>
-
-  <div class="card">
-    <h2><span class="n">3</span>Empaques INNER / MASTER <small style="color:var(--tx2);font-weight:400">· cuando cambie</small></h2>
-    <p class="d">Archivo <b>Informacion_de_empaques.xlsx</b> (hoja BD). Solo las claves VALIDO se usarán para redondear.</p>
-    <div class="row"><input type="file" id="f-emp" accept=".xlsx"><button onclick="run('emp')">Cargar empaques</button></div>
-    <div class="log" id="log-emp"></div>
-  </div>
-
-  <div class="card">
-    <h2><span class="n">📐</span>Unidades de medida (RP03-08) <small style="color:var(--tx2);font-weight:400">· cuando cambie una unidad o se den de alta claves</small></h2>
-    <p class="d">Reporte <b>RP03-08 Existencias con Todas las Unidades</b> tal como sale del sistema (CSV o Excel). Las OCs se capturan en la <b>unidad de compra</b> y el portal trabaja en la <b>unidad mínima</b> (la del inventario). Con este reporte el portal muestra y exporta las cantidades de las OCs <b>en la unidad de la clave</b> con el factor exacto (ej. 1 METRO2 = 0.568 CAJA). Solo se guardan las claves donde las dos unidades son distintas; cada carga reemplaza la anterior. No cambia el cálculo diario.</p>
-    <div class="row"><input type="file" id="f-uni" accept=".csv,.xlsx,.xls"><button onclick="run('uni')">Cargar unidades</button></div>
-    <div class="log" id="log-uni"></div>
-  </div>
-
-  <div class="card">
-    <h2><span class="n">4</span>Histórico de agotados SANVER <small style="color:var(--tx2);font-weight:400">· una sola vez</small></h2>
-    <p class="d">Archivo <b>Portal_de_compras_respaldo_….xlsx</b> (hojas Historico de faltantes y Detalle). Guarda cada día que una clave estuvo en existencia 0 desde el 1 de abril. Puede tardar 1-3 minutos en leer el archivo.</p>
-    <div class="row"><input type="file" id="f-hist" accept=".xlsx"><button onclick="run('hist')">Cargar histórico</button></div>
-    <div class="log" id="log-hist"></div>
-  </div>
-
-  <div class="card">
-    <h2><span class="n">5</span>Compras: entregas directas y costos <small style="color:var(--tx2);font-weight:400">· mensual</small></h2>
-    <p class="d">Archivo <b>Compras_por_ID.xlsx</b>. Toma las filas ENTREGAS DIRECTAS y las suma por clave y mes; en el cálculo se <b>restan de la venta</b> de ese mes desde enero 2024 (si la venta es menor, el mes queda en 0). Reemplaza los meses que vengan en el archivo. También guarda el <b>costo unitario de compra</b> de cada clave (TOTAL ÷ CANT REC de sus últimos 3 meses con compra), que se usa para medir la afectación en dinero de las claves críticas.</p>
-    <div class="row"><input type="file" id="f-ed" accept=".xlsx"><button onclick="run('ed')">Cargar compras ED</button></div>
-    <p class="d" style="margin-top:12px"><b>Entregas directas que el archivo trae como "ENTREGA EN CEDI"</b> (p. ej. a un lugar sin sucursal como Rayón). Desde que el portal sigue las OCs, las recepciones de OCs marcadas como entrega directa por <b>Lugares/Frases</b> se restan solas de la venta de su mes. Para meses anteriores captúralas aquí: una por renglón <b>clave, AAAA-MM, cantidad, nota</b> (p. ej. <span style="font-family:monospace">30871, 2026-08, 328, OC 113345 Rayón</span>).</p>
-    <div class="row" style="align-items:flex-start"><textarea id="ed-man" rows="4" style="width:460px;font-family:monospace;font-size:12px" placeholder="30871, 2026-08, 328, OC 113345 Rayón"></textarea>
-      <div style="align-self:flex-end"><button onclick="guardarEDManual()">Guardar ajustes</button><div class="d" id="ed-man-res" style="margin-top:6px;max-width:360px"></div></div></div>
-    <div class="log" id="log-ed"></div>
-  </div>
-
   <div class="card">
     <h2><span class="n">⚙</span>Entregas directas: compradores que reciben en sucursal <small style="color:var(--tx2);font-weight:400">· cuando cambie</small></h2>
     <p class="d">Una OC es <b>entrega directa</b> cuando Observaciones trae una sucursal. Marca aquí a los compradores que reciben en una sucursal y de ahí mueven la mercancía al CEDI: sus OCs cuentan como <b>entrega en CEDI</b> (entran a OTIF, Target, BO del CEDI y vencidas). Al guardar se corrigen también las OCs ya registradas.</p>
@@ -194,64 +214,64 @@ tr.prod td{color:#4a5672}
     <div id="ed-revisar" class="d">Cargando…</div>
   </div>
   <div class="card">
-    <h2><span class="n">🏬</span>Número base de Mas Ferre <small style="color:var(--tx2);font-weight:400">· cuando cambie</small></h2>
-    <p class="d">Inventario que deben mantener <b>entre todas las tiendas MF</b> por clave (fijo). En el Cálculo diario: si MF tiene más de <b>4 meses</b> de inventario y su existencia está arriba de su número base, se marca <b>revisar con gerencia</b> (devolución estratégica) con excedente = existencia MF − número base. Si MF está abajo de su base, la ficha muestra cuánto falta por distribuir a tiendas (informativo, no cambia la propuesta). Claves sin número base siguen la regla de meses. Archivo con columnas <b>Clave</b> y <b>Número base</b>; cada carga reemplaza la lista completa.</p>
-    <div class="row"><input type="file" id="f-mfb" accept=".xlsx,.xls,.csv"><button onclick="run('mfb')">Cargar número base</button><button class="sec" onclick="plantillaMFB()">⬇ Plantilla</button><span class="d" id="mfb-res"></span></div>
-    <div class="log" id="log-mfb"></div>
-  </div>
-  <div class="card">
-    <h2><span class="n">🗓️</span>Calendario de pedidos: proveedor por clave y reglas <small style="color:var(--tx2);font-weight:400">· conforme se tenga la información</small></h2>
-    <p class="d">El calendario agrupa las claves por proveedor con esta prioridad: <b>1) catálogo cargado aquí</b> → 2) proveedor aprobado vigente en Comparativos → 3) proveedor de la última OC → 4) marca (si no hay nada más).
-      Genera la lista, revísala y escribe en <b>Proveedor confirmado</b> solo lo que quieras fijar (lo vacío se sigue resolviendo solo). Al cargar se agregan o actualizan esas claves; marca «reemplazar todo» para borrar el catálogo anterior.</p>
-    <div class="row" style="margin-top:6px"><button class="sec" onclick="run('prov_lista')">⬇ Generar lista proveedor por clave</button>
-      <input type="file" id="f-provcat" accept=".xlsx,.xls,.csv"><label class="d"><input type="checkbox" id="provcat-rem"> reemplazar todo</label><button onclick="run('prov_cat')">Cargar catálogo</button><span class="d" id="provcat-res"></span></div>
-    <p class="d" style="margin-top:10px"><b>Reglas por proveedor</b> (todo opcional, se puede cargar poco a poco; lo vacío es automático): ciclo en días (vacío = semanal, quincenal o mensual según su valor de compra), días fijos de pedido (p. ej. LUN,JUE), mínimo de compra $ o piezas, flete completo y su monto, tiempo de entrega real en días (vacío = el de cada clave).</p>
-    <div class="row" style="margin-top:6px"><button class="sec" onclick="run('prov_plant')">⬇ Plantilla de reglas con los proveedores actuales</button>
-      <input type="file" id="f-provreg" accept=".xlsx,.xls,.csv"><button onclick="run('prov_reg')">Cargar reglas</button><span class="d" id="provreg-res"></span></div>
-    <div class="log" id="log-prov"></div>
-  </div>
-  <div class="card">
-    <h2><span class="n">🌏</span>Compra nacional e importación <small style="color:var(--tx2);font-weight:400">· claves con dos proveedores (p. ej. BYP y China)</small></h2>
-    <p class="d">Claves que se compran de dos formas: <b>nacional</b> (del stock que tiene el proveedor nacional) e <b>importación</b>. Cada forma tiene su proveedor, <b>tiempo de entrega</b> y <b>meses objetivo</b> (en meses, como la hoja Detalle; vacío = se usa el de la hoja Detalle). <b>Mínimo por contenedor</b> = piezas (unidad del portal) de un contenedor o mínimo de compra de importación. En Propuestas de compra el comprador crea un folio <b>Nacional</b> o uno de <b>Importación</b> con estas claves. El estatus oficial, las alarmas, el Target y el bono no cambian (siguen con la hoja Detalle).<br>
-    Al cargar se agregan o actualizan las claves del archivo; una clave con todo vacío (sin proveedores ni tiempos) se quita. Marca «reemplazar todo» para borrar la lista anterior.</p>
-    <div class="row" style="margin-top:6px"><button class="sec" onclick="run('dual_baja')">⬇ Plantilla / lista actual</button><input type="file" id="f-dual" accept=".xlsx,.xls,.csv"><label class="d"><input type="checkbox" id="dual-rem"> reemplazar todo</label><button onclick="run('dual')">Cargar claves</button></div>
-    <div class="log" id="log-dual"></div>
-    <p class="d" style="margin-top:12px"><b>Stock disponible en el proveedor nacional</b> (es del proveedor, <b>no es nuestro</b>: no se suma a la existencia ni cambia el estatus; si es mercancía ya pagada va en «Inventario en resguardo»). Es el <b>tope</b> de la propuesta nacional y en la de importación cuenta como cobertura. Cada saldo cuenta <b>30 días</b> desde su fecha de corte. Al subir un archivo se reemplaza el saldo de los proveedores que trae; cantidad 0 quita la clave.</p>
-    <div class="row" style="margin-top:6px"><button class="sec" onclick="run('stk_baja')">⬇ Plantilla (con lo cargado hoy)</button><input type="file" id="f-stk" accept=".xlsx,.xls,.csv"><button onclick="run('stk')">Cargar stock</button></div>
-    <div class="log" id="log-stk"></div>
-    <div id="dual-res" class="d" style="margin-top:8px"></div>
-  </div>
-  <div class="card">
-    <h2><span class="n">🚛</span>Origen de recolección por clave <small style="color:var(--tx2);font-weight:400">· cuando cambie</small></h2>
-    <p class="d">Claves que se recogen con el proveedor y desde qué <b>origen</b> (MONTERREY, GUADALAJARA, CDMX…). En <b>Propuestas de compra</b> sale la columna Origen y el filtro para jalar todas las claves de un origen; en el <b>Calendario de pedidos</b> se puede agrupar por origen.
-      Excel con columnas <b>Clave</b> y <b>Origen</b> (opcional <b>Notas</b>). Al cargar se agregan o actualizan esas claves; una clave con Origen vacío se quita. Marca «reemplazar todo» para borrar la lista anterior.</p>
-    <div class="row" style="margin-top:6px"><input type="file" id="f-ori" accept=".xlsx,.xls,.csv"><label class="d"><input type="checkbox" id="ori-rem"> reemplazar todo</label><button onclick="run('ori')">Cargar orígenes</button><button class="sec" onclick="run('ori_baja')">⬇ Plantilla / lista actual</button><span class="d" id="ori-res"></span></div>
-    <div class="log" id="log-ori"></div>
-  </div>
-  <div class="card">
     <h2><span class="n">🎯</span>Objetivos del bono: faltantes permitidos y meta de Target por comprador <small style="color:var(--tx2);font-weight:400">· cuando cambie</small></h2>
     <p class="d">Cantidad <b>máxima de claves en faltante</b> que puede tener cada comprador por clasificación (Histórico de Inventarios → Faltantes por comprador). Deja la celda <b>vacía</b> para usar la regla general: Sagrados 0, Alta según la tabla anterior (0.5% si no tiene), Media 3% y Lenta 5% de sus claves (redondeado hacia abajo; el número gris es lo que daría la regla con las claves de hoy).<br>
       <b>Meta Target</b>: % de OCs que deben colocarse con la clave en riesgo <b>bajo</b> (o antes de entrar a riesgo). La fila <b>GENERAL</b> aplica a todos los que tengan la celda vacía; si también está vacía se usa 80%.</p>
     <div class="row" style="margin:8px 0"><button onclick="guardarBono()">Guardar objetivos</button><button class="sec" onclick="pintarBono()">↻ Recargar</button><span class="d" id="bono-res"></span></div>
     <div style="overflow:auto;max-height:60vh;border:1px solid var(--brd);border-radius:10px"><table id="bono-tbl" style="border-collapse:collapse;width:100%;font-size:13px"></table></div><style>#bono-tbl input::placeholder{color:#b3bccd;font-style:italic}</style>
   </div>
-  <div class="card">
-    <h2><span class="n">🔁</span>Claves sustituidas <small style="color:var(--tx2);font-weight:400">· cuando cambie la lista</small></h2>
-    <p class="d">Archivo <b>Claves vigentes y sustituidas</b>: a la izquierda la clave vigente (IDART en azul) y a la derecha la o las claves originales que sustituyó (IDART en naranja). Columna <b>ESTATUS</b>: <b>SUSTITUTO</b> = se suma su venta; <b>EQUIVALENTE</b> y <b>REVISAR</b> = solo se muestran en la ficha, su venta no se suma; <b>BAJA</b> = no se considera. En el Cálculo diario la clave vigente <b>suma la venta de sus claves originales sustitutas</b> (ventas SANVER y MF y compras de entrega directa) para tener su historial completo. Si una original tiene varias sustitutas, a cada una le toca la venta dividida en partes iguales. Cada carga <b>reemplaza la lista completa</b>.</p>
-    <p class="d"><b>Unidad distinta:</b> si la clave vigente y la original venden en escalas muy diferentes (más de 10 veces, p. ej. una en mililitros y otra en piezas), la venta de la original <b>no se suma</b> hasta capturar su factor de conversión. Baja la lista, llena la columna FACTOR (1 unidad de la original = FACTOR unidades de la vigente) y súbela aquí mismo; solo actualiza los factores.</p>
-    <div class="row"><input type="file" id="f-sust" accept=".xlsx,.xls"><button onclick="run('sust')">Cargar sustituciones o factores</button><button class="sec" onclick="run('sustx')">⬇ Pares con unidad distinta</button></div>
-    <div class="log" id="log-sust"></div>
-    <div class="log" id="log-sustx"></div>
-    <div id="sust-res" class="d" style="margin-top:8px"></div>
+  <h2 class="secc">4 · Resultado <small style="color:var(--tx2);font-weight:400">· lo que salió del día contra producción</small></h2>
+  <div class="card" id="cd-res-card" style="display:none">
+    <h2><span class="n">📊</span>Resultado: carga nueva contra producción</h2>
+    <div id="cd-res"></div>
   </div>
   <div class="card">
-    <h2><span class="n">📦</span>Inventario en resguardo con proveedores <small style="color:var(--tx2);font-weight:400">· cuando el proveedor reporte saldo</small></h2>
-    <p class="d">Mercancía nuestra que el proveedor tiene guardada fuera del CEDI. Se <b>suma a la existencia</b> en el Cálculo diario: meses de inventario, estatus (una clave con 0 en el CEDI y resguardo ya no es faltante) y propuesta de compra. Cada saldo cuenta <b>30 días</b> desde su fecha de corte; después deja de sumar hasta que se actualice. Si la mercancía también sigue pendiente en la OC, marca <b>Descontar del BO = SI</b> para no contarla dos veces.<br>
-    Al subir un archivo se <b>reemplaza el saldo de los proveedores que trae</b> (los demás no se tocan); cantidad 0 quita la clave. Se aplica en el siguiente Cálculo diario.</p>
-    <div class="row"><button class="sec" onclick="plantillaResg()">⬇ Plantilla (con lo cargado hoy)</button><input type="file" id="f-resg" accept=".xlsx,.xls,.csv"><button onclick="run('resg')">Cargar resguardo</button></div>
-    <div class="log" id="log-resg"></div>
-    <div id="resg-lista" style="margin-top:10px"></div>
+    <h2><span class="n">🗓️</span>Historial de días comparados</h2>
+    <div id="cd-pub"></div>
+    <div id="cd-hist"><p class="d">…</p></div>
   </div>
+  <div id="cd-pinbg" style="display:none;position:fixed;inset:0;background:rgba(15,23,42,.45);z-index:60;align-items:center;justify-content:center">
+    <div class="card" style="width:360px;margin:0">
+      <h2>Autorizar cambio de variables</h2><p class="d" id="cd-pin-txt">Solo el Jefe de Compras o el Gerente.</p>
+      <select id="cd-pin-u" style="width:100%;padding:8px;border:1.5px solid #c9d4f0;border-radius:8px"></select>
+      <input type="password" id="cd-pin-p" placeholder="PIN" inputmode="numeric" autocomplete="off" style="width:100%;margin-top:6px" onkeydown="if(event.key==='Enter')cdPinOk()">
+      <p class="d" id="cd-pin-err" style="color:var(--err);margin-top:6px"></p>
+      <div class="row" style="justify-content:flex-end"><button class="sec" onclick="cdPinCerrar()">Cancelar</button><button id="cd-pin-btn" onclick="cdPinOk()">Confirmar</button></div>
+    </div>
+  </div>
+
+  <h2 class="secc">5 · Herramientas <small style="color:var(--tx2);font-weight:400">· se usan una sola vez o para revisar</small></h2>
+  <details class="card" style="padding:14px 22px"><summary style="cursor:pointer;font-weight:700;color:var(--navy)">Ver herramientas: histórico de agotados, historial del portal por día y verificación</summary>
+  <div class="card">
+    <h2><span class="n">🗂️</span>Histórico de agotados SANVER <small style="color:var(--tx2);font-weight:400">· una sola vez</small></h2>
+    <p class="d">Archivo <b>Portal_de_compras_respaldo_….xlsx</b> (hojas Historico de faltantes y Detalle). Guarda cada día que una clave estuvo en existencia 0 desde el 1 de abril. Puede tardar 1-3 minutos en leer el archivo.</p>
+    <div class="row"><input type="file" id="f-hist" accept=".xlsx"><button onclick="run('hist')">Cargar histórico</button></div>
+    <div class="log" id="log-hist"></div>
+  </div>
+
+  <div class="card">
+    <h2><span class="n">↺</span>Historial del portal por día <small style="color:var(--tx2);font-weight:400">· una vez, o si cambia una regla</small></h2>
+    <p class="d">Cada Cálculo diario guarda una foto del estatus y los meses de inventario del portal de cada clave; con ella se arman el Histórico de Inventarios, la Consulta de clave, el Comparativo diario y el estatus día por día de la ficha. Aquí se reconstruyen los días anteriores con la existencia, el BO y los parámetros guardados de cada día (no genera alarmas ni cambia el cálculo publicado).</p>
+    <div class="row"><label class="d">Desde</label><input type="date" id="rh-desde" value="2026-10-01"><button onclick="run('hist2')">Reconstruir historial</button><span class="d" id="rh-info"></span></div>
+    <div class="log" id="log-hist2"></div>
+  </div>
+
+  <div class="card">
+    <h2><span class="n">✓</span>Verificación</h2>
+    <p class="d">Lo que quedó guardado en la base para las claves que escribas (separadas por coma).</p>
+    <div class="row"><input type="text" id="v-claves" value="44519, 45787, 39424, 34147, 49127, 61282" style="flex:1"><button onclick="verificar()">Consultar</button><button class="sec" onclick="resumen()">Resumen de la base</button></div>
+    <div id="v-res"></div>
+  </div>
+
+  </details>
+  <div id="cargas-reemplazadas" style="display:none"><!-- Reemplazadas por las Cargas diarias: RP03-08 (unidades), RP01-07 (entradas reales) y el Cálculo diario -->
+  <div class="card">
+    <h2><span class="n">📐</span>Unidades de medida (RP03-08) <small style="color:var(--tx2);font-weight:400">· cuando cambie una unidad o se den de alta claves</small></h2>
+    <p class="d">Reporte <b>RP03-08 Existencias con Todas las Unidades</b> tal como sale del sistema (CSV o Excel). Las OCs se capturan en la <b>unidad de compra</b> y el portal trabaja en la <b>unidad mínima</b> (la del inventario). Con este reporte el portal muestra y exporta las cantidades de las OCs <b>en la unidad de la clave</b> con el factor exacto (ej. 1 METRO2 = 0.568 CAJA). Solo se guardan las claves donde las dos unidades son distintas; cada carga reemplaza la anterior. No cambia el cálculo diario.</p>
+    <div class="row"><input type="file" id="f-uni" accept=".csv,.xlsx,.xls"><button onclick="run('uni')">Cargar unidades</button></div>
+    <div class="log" id="log-uni"></div>
+  </div>
+
   <div class="card">
     <h2><span class="n">📥</span>Entradas reales (RP01-07 Compras por ID) <small style="color:var(--tx2);font-weight:400">· diario, antes del Cálculo diario</small></h2>
     <p class="d">Reporte <b>RP01-07 Compras por ID</b> tal como sale del sistema (el del mes, o uno de varios meses para cargar historia). El portal guarda cada entrada con su <b>fecha de recibo</b> y la <b>cantidad recibida</b>, ligada a la OC (FOLIO OC). El <b>OTIF</b> usa esa fecha y esa cantidad en lugar del día en que el portal detecta que bajó el pendiente al comparar archivos de OCs (si una línea no tiene entradas aquí, sigue con la detectada). Solo se guardan entradas de OCs que el portal ya conoce. Al subir un archivo se reemplazan las entradas de las fechas que trae.</p>
@@ -266,18 +286,6 @@ tr.prod td{color:#4a5672}
     <div class="log" id="log-calc"></div>
     <div id="calc-res"></div>
   </div>
-  <div class="card">
-    <h2><span class="n">↺</span>Historial del portal por día <small style="color:var(--tx2);font-weight:400">· una vez, o si cambia una regla</small></h2>
-    <p class="d">Cada Cálculo diario guarda una foto del estatus y los meses de inventario del portal de cada clave; con ella se arman el Histórico de Inventarios, la Consulta de clave, el Comparativo diario y el estatus día por día de la ficha. Aquí se reconstruyen los días anteriores con la existencia, el BO y los parámetros guardados de cada día (no genera alarmas ni cambia el cálculo publicado).</p>
-    <div class="row"><label class="d">Desde</label><input type="date" id="rh-desde" value="2026-10-01"><button onclick="run('hist2')">Reconstruir historial</button><span class="d" id="rh-info"></span></div>
-    <div class="log" id="log-hist2"></div>
-  </div>
-
-  <div class="card">
-    <h2><span class="n">✓</span>Verificación</h2>
-    <p class="d">Lo que quedó guardado en la base para las claves que escribas (separadas por coma).</p>
-    <div class="row"><input type="text" id="v-claves" value="44519, 45787, 39424, 34147, 49127, 61282" style="flex:1"><button onclick="verificar()">Consultar</button><button class="sec" onclick="resumen()">Resumen de la base</button></div>
-    <div id="v-res"></div>
   </div>
 </main>
 
@@ -1408,7 +1416,7 @@ async function resumen(){
 }
 </script>
 <script src="carga_dia.js?v=20261208c" charset="utf-8"></script>
-<script src="carga_dia_ui.js?v=20261208c" charset="utf-8"></script>
+<script src="carga_dia_ui.js?v=20261208d" charset="utf-8"></script>
 <script>
 (function(){var d=document.getElementById('cd-drop');if(!d)return;
   ['dragenter','dragover'].forEach(function(e){d.addEventListener(e,function(ev){ev.preventDefault();d.classList.add('sobre');});});

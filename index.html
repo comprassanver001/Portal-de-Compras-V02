@@ -237,10 +237,12 @@
       </div>
 
       <div id="adm-open" style="display:none">
-        <div class="admin-card" style="display:flex;align-items:center;gap:14px;flex-wrap:wrap">
-          <div style="flex:1;min-width:220px"><h2 style="margin-bottom:4px">🧮 Cálculo diario</h2><p class="desc" style="margin:0">Carga de ventas, existencias, OCs y recepciones; recalcula estatus, alarmas y pedidos propuestos.</p></div>
-          <button class="abtn" style="margin-top:0" onclick="switchTab(8)">Abrir Cálculo diario →</button>
+        <div class="admin-card">
+          <h2>🧮 Carga de información y Cálculo diario</h2>
+          <p class="desc">El Excel maestro ya no se sube aquí. Todo se carga en <b>Cálculo diario</b> (Admin): las cargas diarias con los reportes del sistema, las periódicas y las variables, en una sola pantalla.</p>
+          <button class="abtn" onclick="switchTab(8)">Abrir carga de información →</button>
         </div>
+        <div id="excel-maestro-viejo" style="display:none">
         <div class="admin-card">
           <h2>📤 Cargar Excel maestro</h2>
           <p class="desc">Sube el archivo <b>Portal_de_compras_Info.xlsx</b>. Una sola carga actualiza los dashboards, las alarmas y el Cálculo diario del portal: Histórico de Inventarios (Hoja1 + Detalle), Monitor de Inventario (Historico de faltantes), Estatus Back Orders (RP01-23 + Productos Incluidos en) e Inventario &amp; OTIF (Asignacion + OTIF PEDIDOS).</p>
@@ -251,6 +253,8 @@
           <div class="prog" id="prog"></div>
         </div>
 
+
+        </div>
 
         <div class="admin-card" id="card-restr">
           <h2>🚫 Claves restringidas (no cuentan al comprador)</h2>
