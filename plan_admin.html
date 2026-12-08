@@ -181,8 +181,10 @@ tr.prod td{color:#4a5672}
     <p class="d"><b>Solo se guardan con el PIN del Jefe de Compras o del Gerente.</b> El cálculo de prueba usa siempre las variables guardadas; un cambio sin guardar no se aplica. <span id="cd-vquien"></span></p>
     <div id="cd-vars"></div>
     <h3>Exclusiones puntuales</h3>
-    <p class="d">Para casos específicos que no deben considerarse: una clave fuera de la carga, una OC fuera del BO o una clave fuera de indicadores y bono. El motivo es obligatorio; al vencer la fecha «hasta» deja de aplicar sola. En esta prueba las dos primeras ya cambian el resultado; la de indicadores queda marcada en el Detalle armado y se aplica al bono cuando pase a producción.</p>
+    <p class="d">Para casos específicos que no deben considerarse: una clave fuera de la carga, una OC fuera del BO o una clave fuera de indicadores y bono (lo que antes eran las <b>claves restringidas</b>; ya no se capturan en la página de inicio). El motivo es obligatorio; al vencer la fecha «hasta» deja de aplicar sola. En esta prueba las dos primeras ya cambian el resultado; la de indicadores queda marcada en el Detalle armado y se aplica al bono cuando pase a producción.</p>
     <div id="cd-excl"></div>
+    <div class="row" style="margin-top:8px"><button class="sec" onclick="cdPlantillaExcl()">⬇ Plantilla de exclusiones</button><label class="d" style="display:flex;gap:6px;align-items:center">Cargar plantilla <input type="file" accept=".xlsx,.xls" onchange="cdCargarExcl(this)"></label></div>
+    <div id="cd-restr"></div>
     <div id="cd-x"><select id="cdx-tipo"><option value="clave">Clave fuera de la carga</option><option value="oc">OC fuera del BO (folio)</option><option value="indicadores">Clave fuera de indicadores y bono</option></select><input type="text" id="cdx-valor" placeholder="Clave o folio" style="width:120px"><input type="text" id="cdx-motivo" placeholder="Motivo" style="flex:1;min-width:200px"><label class="d">Desde</label><input type="date" id="cdx-desde"><label class="d">Hasta</label><input type="date" id="cdx-hasta"><button class="sec" onclick="cdAgregarExcl()">Agregar</button></div>
     <div class="row" style="margin-top:14px"><button onclick="cdGuardarVars()">Guardar variables (PIN)</button><button class="sec" onclick="cdVarsDefecto()">Volver a como trabaja el Excel maestro</button><span class="d" id="cd-vmsg"></span></div>
   </div>
@@ -1416,7 +1418,7 @@ async function resumen(){
 }
 </script>
 <script src="carga_dia.js?v=20261208c" charset="utf-8"></script>
-<script src="carga_dia_ui.js?v=20261208d" charset="utf-8"></script>
+<script src="carga_dia_ui.js?v=20261208e" charset="utf-8"></script>
 <script>
 (function(){var d=document.getElementById('cd-drop');if(!d)return;
   ['dragenter','dragover'].forEach(function(e){d.addEventListener(e,function(ev){ev.preventDefault();d.classList.add('sobre');});});

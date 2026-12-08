@@ -85,7 +85,27 @@
     return c;
   }
   var TIPOS_X={clave:'Clave fuera de la carga',oc:'OC fuera del BO (folio)',indicadores:'Clave fuera de indicadores y bono'};
+  // Claves restringidas que hoy se capturan en Inicio → Panel de administración (producción). Duran 30 días desde que se autorizan.
+  function pintarRestrProd(){var el=$('cd-restr');if(!el)return;var L=CD.restrProd||[];
+    el.innerHTML=L.length?'<p class="d" style="margin-top:10px"><b>Claves restringidas guardadas en producción</b> ('+L.length+'): cuentan igual que «Clave fuera de indicadores y bono» durante 30 días desde que se autorizaron. Al pasar a producción esta lista y la de arriba serán una sola.</p><div class="scroll" style="max-height:220px"><table><thead><tr><th>Clave</th><th>Comprador</th><th>Motivo</th><th>Autorizó</th><th>Desde</th><th>Hasta</th></tr></thead><tbody>'+L.map(function(x){return'<tr><td>'+E(x.clave)+'</td><td class="txt">'+E(x.comprador||'')+'</td><td class="txt">'+E(x.motivo||'')+'</td><td class="txt">'+E(x.autorizo||'')+'</td><td>'+E(x.desde||'—')+'</td><td>'+E(x.hasta||'—')+'</td></tr>';}).join('')+'</tbody></table></div>':'';}
+  window.cdPlantillaExcl=function(){var wb=XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet([['TIPO','CLAVE O FOLIO','MOTIVO','DESDE','HASTA'],['INDICADORES',60017,'Clave de crossdocking','2026-12-08','2027-01-07'],['OC',116103,'OC duplicada, se cancela en el sistema','',''],['CLAVE',61442,'Insumo no resurtible mal clasificado','','']]),'EXCLUSIONES');
+    XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet([['Exclusiones · Admin → Variables y reglas → Exclusiones puntuales → Cargar plantilla'],[''],['TIPO: INDICADORES = clave fuera de indicadores y bono (lo que antes eran las claves restringidas) · OC = folio de OC fuera del BO · CLAVE = clave fuera de la carga'],['CLAVE O FOLIO: solo números.'],['MOTIVO: obligatorio.'],['DESDE y HASTA: opcionales (AAAA-MM-DD). Al vencer HASTA la exclusión deja de aplicar sola.'],['Los renglones de ejemplo se borran. Lo cargado queda «sin guardar» hasta presionar «Guardar variables (PIN)».']]),'INSTRUCCIONES');
+    XLSX.writeFile(wb,'Plantilla_exclusiones.xlsx');};
+  window.cdCargarExcl=async function(inp){var f=inp.files&&inp.files[0];if(!f)return;
+    try{var wb=XLSX.read(new Uint8Array(await f.arrayBuffer()),{type:'array'}),aoa=null,h=null;
+      for(var i=0;i<wb.SheetNames.length&&!h;i++){aoa=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[i]],{header:1,raw:true,defval:''});h=C.encabezado(aoa,['TIPO','CLAVE O FOLIO','MOTIVO']);}
+      if(!h)throw new Error('No encontré las columnas TIPO, CLAVE O FOLIO y MOTIVO (usa la plantilla).');
+      var iT=h.cols.indexOf('TIPO'),iV=h.cols.indexOf('CLAVE O FOLIO'),iM=h.cols.indexOf('MOTIVO'),iD=h.cols.indexOf('DESDE'),iH=h.cols.indexOf('HASTA'),ok=0,mal=[];
+      for(var r=h.fila+1;r<aoa.length;r++){var x=aoa[r]||[],t=P.norm(x[iT]),v=P.clave(x[iV]),m=String(x[iM]||'').trim();if(!t&&v==null)continue;
+        var tipo=/INDICADOR|BONO|RESTRING/.test(t)?'indicadores':/^OC|FOLIO|BO$/.test(t)?'oc':/CLAVE|CARGA/.test(t)?'clave':null;
+        if(!tipo||v==null||!m){mal.push(r+1);continue;}
+        CD.cfg.exclusiones=(CD.cfg.exclusiones||[]).concat([{tipo:tipo,valor:v,motivo:m,desde:iD>=0?P.fecha(x[iD]):null,hasta:iH>=0?P.fecha(x[iH]):null,por:null,en:new Date().toISOString(),nueva:true}]);ok++;}
+      pintarExcl();$('cd-vmsg').textContent='✓ '+ok+' exclusiones agregadas de la plantilla'+(mal.length?' · renglones con datos incompletos (no se agregaron): '+mal.slice(0,15).join(', '):'')+'. Falta «Guardar variables (PIN)».';}
+    catch(e){alert('No se pudo leer la plantilla: '+(e.message||e));}
+    inp.value='';};
   function pintarExcl(){
+    pintarRestrProd();
     var L=CD.cfg.exclusiones||[],f=hoy();
     $('cd-excl').innerHTML=L.length?'<table><thead><tr><th>Qué</th><th>Clave / folio</th><th>Motivo</th><th>Desde</th><th>Hasta</th><th>Quién</th><th></th></tr></thead><tbody>'+L.map(function(x,i){
       var vig=(!x.desde||x.desde<=f)&&(!x.hasta||x.hasta>=f);
@@ -198,6 +218,8 @@
     pintarDiarias();
     try{var r=await sb.from('lab_carga_config').select('valor,actualizado_por,actualizado_en').eq('id','cargas').maybeSingle();if(r.error)throw r.error;if(r.data){CD.cfg=C.cfg(r.data.valor);CD.cfgPor={por:r.data.actualizado_por,en:r.data.actualizado_en};}}
     catch(e){CD.tablas=false;$('cd-sql').style.display='block';}
+    try{var rr=await sb.from('claves_restringidas').select('clave,comprador,motivo,autorizo,autorizado_en,activa').eq('activa',true).order('autorizado_en',{ascending:false});
+      CD.restrProd=(rr.data||[]).map(function(x){var d=x.autorizado_en?String(x.autorizado_en).slice(0,10):null,h=null;if(d){var t=new Date(d+'T12:00:00');t.setDate(t.getDate()+30);h=t.toISOString().slice(0,10);}return{clave:x.clave,comprador:x.comprador,motivo:x.motivo,autorizo:x.autorizo,desde:d,hasta:h};}).filter(function(x){return!x.hasta||x.hasta>=hoy();});}catch(e){CD.restrProd=[];}
     CD.cfgGuardada=C.cfg(CD.cfg);pintarVars();
     try{var g=await sb.from('lab_carga_archivo').select('tipo,nombre,fecha_reporte,filas,datos,cargado_por,cargado_en').in('tipo',['tiempos','rp0609','rp0124','base_prod']);if(g.error)throw g.error;
       (g.data||[]).forEach(function(x){if(x.tipo==='base_prod'){CD.guard.base_prod=x;CD.D.baseProd=x.datos;return;}if(/^pub_/.test(x.tipo))return;CD.guard[x.tipo]=x;if(!CD.D[x.tipo])CD.D[x.tipo]=C.expandir(x.tipo,x.datos);});}
@@ -335,7 +357,9 @@
       var hoyC=new Set(res.map(function(r){return Number(r.c);}));
       var sal=fa&&fa.claves?fa.claves.filter(function(r){return r.est==='FALTANTE'&&!hoyC.has(Number(r.c));}).map(function(r){return{c:r.c,n:r.n,comp:r.comp,rot:r.rot};}):[];
       var prevSet=new Set();(ctx.prevEst||new Map()).forEach(function(v,k){if(EN_RIESGO.indexOf(v.est)>=0)prevSet.add(Number(k));});
-      var al={nuevas:[],cierres:[]};try{if(prevSet.size)al=P.alarmas(prevSet,null,res,fecha,cx.restr);}catch(e){}
+      var restr=new Set(cx.restr||[]),compDe=new Map(res.map(function(r){return[Number(r.c),r.comp];}));
+      C.vigentes(CD.cfgGuardada,fecha).filter(function(x){return x.tipo==='indicadores';}).forEach(function(x){var k=Number(x.valor);if(compDe.has(k))restr.add(k+'|'+P.norm(compDe.get(k)));});
+      var al={nuevas:[],cierres:[]};try{if(prevSet.size)al=P.alarmas(prevSet,null,res,fecha,restr);}catch(e){}
       var cuenta=function(k){return res.reduce(function(o,r){o[r[k]]=(o[r[k]]||0)+1;return o;},{});};
       var ahora=new Date().toISOString(),ver=Date.now();
       var payload={fecha:fecha,fecha_ant:ctx.prevFecha||null,sal:sal,generado:ahora,reglas:P.R,ventas_hasta:ctx.ultimo,ventas_desde:ctx.primero,claves:res,ocs:ocx?ocx.abiertas:{},fuente:'carga_dia'};

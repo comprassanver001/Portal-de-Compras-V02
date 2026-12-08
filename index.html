@@ -256,7 +256,12 @@
 
         </div>
 
-        <div class="admin-card" id="card-restr">
+        <div class="admin-card">
+          <h2>🚫 Claves restringidas</h2>
+          <p class="desc">Ahora se capturan en <b>Cálculo diario → Variables y reglas → Exclusiones puntuales</b> como «Clave fuera de indicadores y bono», una por una o con plantilla de Excel, y se guardan con PIN.</p>
+          <button class="abtn" onclick="switchTab(8)">Abrir exclusiones →</button>
+        </div>
+        <div class="admin-card" id="card-restr" style="display:none">
           <h2>🚫 Claves restringidas (no cuentan al comprador)</h2>
           <p class="desc">Marca claves cuyos faltantes <b>no deben contar</b> para el comprador por casos especiales (ventas atípicas, acuerdos con proveedor, desabastos), con autorización de gerencia. La clave <b>sigue apareciendo</b> en las tablas de detalle, pero se descuenta de las tarjetas, la Tabla Resumen y las gráficas. Puedes bloquear y desbloquear cuando se defina su condición.</p>
           <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;margin-bottom:12px">
