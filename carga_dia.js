@@ -39,6 +39,7 @@
     estatus:['L+','LS','PRUEBA','INSUMO PRODUCCION'],  // estatus de compra (RP03-08) que entran al cálculo
     soloTiempos:true,       // solo claves que vienen en el archivo de tiempos
     exMin1:true,            // existencia negativa o menor a 1 = 0
+    exMinBV:true,           // si no alcanza para 1 unidad básica de venta (bolsa, paquete, rollo…) la existencia cuenta como 0 = faltante
     exEntero:true,          // existencia redondeada al entero como el Detalle (los .5 al número par)
     sucursales:['SANVER'],  // sucursal de las OCs del RP01-23
     provFueraBO:[],         // proveedores cuyas OCs no cuentan en el BO (p. ej. OTROS INGRESOS)
@@ -82,11 +83,11 @@
   C.leer={};
   C.leer.rp0308=function(aoa,h){
     var c=function(n){return col(h,n);},iK=c('IDARTICULO'),iD=c('DESCRIPCION'),iM=c('MARCA'),iG=c('GRUPO'),iS=c('SUBGRUPO'),iSS=c('SUB_SUBGRUPO'),iA=c('FECHA_ALTA'),
-      iEC=c('ESTATUS_COMPRA'),iEV=c('ESTATUS_VTA'),iUC=c('UNIDAD_COMPRA'),iPC=c('PZASXUNI_COMPRA'),iUM=c('UNIDAD_MINIMA'),iPM=c('PZASXUNIDAD_MINIMA'),iX=c('EXIUNIMIN'),iCo=c('COSTOUC_BM');
+      iEC=c('ESTATUS_COMPRA'),iEV=c('ESTATUS_VTA'),iUC=c('UNIDAD_COMPRA'),iPC=c('PZASXUNI_COMPRA'),iUM=c('UNIDAD_MINIMA'),iPM=c('PZASXUNIDAD_MINIMA'),iUB=c('UNIDAD_BV'),iPB=c('PZASXUNIDAD_BV'),iX=c('EXIUNIMIN'),iCo=c('COSTOUC_BM');
     var m=new Map();
     for(var i=h.fila+1;i<aoa.length;i++){var r=aoa[i]||[];var k=P.clave(r[iK]);if(k==null)continue;
       m.set(k,{clave:k,desc:txt(r[iD]),marca:txt(r[iM]),grupo:txt(r[iG]),subgrupo:txt(r[iS]),subsub:txt(r[iSS]),alta:iA>=0?P.fecha(r[iA]):null,
-        estC:N(r[iEC]),estV:iEV>=0?N(r[iEV]):'',ucomp:iUC>=0?N(r[iUC]):'',pzComp:iPC>=0?P.num(r[iPC]):null,umin:iUM>=0?N(r[iUM]):'',pzMin:P.num(r[iPM]),
+        estC:N(r[iEC]),estV:iEV>=0?N(r[iEV]):'',ucomp:iUC>=0?N(r[iUC]):'',pzComp:iPC>=0?P.num(r[iPC]):null,umin:iUM>=0?N(r[iUM]):'',pzMin:P.num(r[iPM]),ubv:iUB>=0?N(r[iUB]):'',pzBV:iPB>=0?P.num(r[iPB]):null,
         ex:P.num(r[iX]),costo:iCo>=0?P.num(r[iCo]):null});}
     return{claves:m,n:m.size};
   };
@@ -223,6 +224,9 @@
       if(exClave.has(k)){fuera.excluida++;return;}
       var e=E.get(k);
       var ex=u.ex==null?0:u.ex;if(cfg.exMin1&&ex<1)ex=0;if(cfg.exEntero)ex=C.redondeo(ex);
+      // Unidad básica de venta: piezas de la mínima que forman 1 unidad de venta (p. ej. bolsa de 20 piezas → 20)
+      var fBV=u.pzBV>0&&u.pzMin>0?Math.round(u.pzBV/u.pzMin*10000)/10000:1,exSis=ex,bajoBV=false;
+      if(cfg.exMinBV&&fBV>1&&ex>0&&ex<fBV){ex=0;bajoBV=true;}
       var b=Math.round((bo.get(k)||0)*1000)/1000;
       var rot=t?t.rot:'',motivo='';
       if(cfg.sinCompra){
@@ -232,10 +236,11 @@
       }
       var comp=cfg.comprador==='tiempos'?((t&&t.comp)||(e&&e.comp)||''):((e&&e.comp)||(t&&t.comp)||'');
       filas.push({fecha:fecha,clave:k,nombre:u.desc,marca:u.marca,unidad:u.umin,abc:t?t.abc:'',ex:ex,grupo:u.grupo||(e&&e.grupo)||'',subgrupo:u.subgrupo||(e&&e.subgrupo)||'',subsub:u.subsub||(e&&e.subsub)||'',
-        comprador:comp,rot:rot,te:t?t.te:null,obj:t?t.obj:null,bo:b,estC:u.estC,estV:u.estV,motivoRot:motivo,sinInd:exInd.has(k)});
+        comprador:comp,rot:rot,exSis:exSis,fBV:fBV,ubv:u.ubv,bajoBV:bajoBV,te:t?t.te:null,obj:t?t.obj:null,bo:b,estC:u.estC,estV:u.estV,motivoRot:motivo,sinInd:exInd.has(k)});
     });
     filas.sort(function(a,b){return a.clave-b.clave;});
     if(D.tiempos&&D.tiempos.duplicadas&&D.tiempos.duplicadas.length)av.push('El archivo de tiempos trae claves repetidas: '+D.tiempos.duplicadas.slice(0,10).join(', '));
+    var nBV=filas.filter(function(r){return r.bajoBV;}).length;if(nBV)av.push(nBV+' claves con existencia que no completa 1 unidad básica de venta: cuentan como 0 (faltante). Están en el Excel de diferencias, hoja «Detalle armado».');
     var sinComp=filas.filter(function(r){return!r.comprador;}).length;if(sinComp)av.push(sinComp+' claves sin comprador (no vienen en el RP06-09 ni en tiempos)');
     return{filas:filas,bo:bo,boInfo:boInfo,fuera:fuera,sinCompra:sc,porFolio:porFolio,avisos:av,cfg:cfg};
   };
@@ -263,7 +268,7 @@
 
   // ── Comparación contra lo que guardó producción ese día (tabla detalle_diario) ──
   C.CAMPOS=[
-    ['ex','Existencia','existencias','n'],['bo','BO (de las OCs)','back_order','n'],['comprador','Comprador','comprador','t'],['grupo','Grupo','grupo','t'],
+    ['exSis','Existencia (sistema)','existencias','n'],['bo','BO (de las OCs)','back_order','n'],['comprador','Comprador','comprador','t'],['grupo','Grupo','grupo','t'],
     ['rot','Rotación','rotacion','t'],['te','Tiempo de entrega','t_entrega','n'],['obj','Meses objetivo','obj_meses','n'],['abc','ABC','clasificacion','t'],['unidad','Unidad','unidad','t']];
   C.comparar=function(filas,prod){
     var A=new Map(filas.map(function(r){return[r.clave,r];})),B=new Map();

@@ -53,6 +53,7 @@
     ['estatus','lista','Estatus de compra que entran al cálculo (RP03-08)','Separados por coma. Hoy el Excel maestro usa L+, LS, PRUEBA e INSUMO PRODUCCION.'],
     ['soloTiempos','si','Solo claves que vienen en el archivo de tiempos','Una clave dada de alta que todavía no tiene tiempo de entrega ni objetivo no entra.'],
     ['exMin1','si','Existencia negativa o menor a 1 = 0',''],
+    ['exMinBV','si','Existencia menor a 1 unidad básica de venta = 0 (faltante)','Para claves que se venden por bolsa, paquete, rollo, caja… (RP03-08: piezas por unidad básica de venta mayor que por unidad mínima). Si lo que hay no completa 1 unidad de venta, no se puede vender: cuenta como 0 aunque en mínima haya más de 1.'],
     ['exEntero','si','Existencia redondeada al entero','Como el Detalle: los .5 se redondean al número par (120.5 → 120, 121.5 → 122). Sin esta opción se quedan los decimales.'],
     ['sucursales','lista','Sucursales de las OCs que cuentan (RP01-23)','El RP01-23 trae también REFACCIONES SANVER y PROVEEDORA DE OFICINAS.'],
     ['provFueraBO','lista','Proveedores cuyas OCs no cuentan en el BO','Por ejemplo OTROS INGRESOS (sobrantes). Vacío = cuentan todos, como hoy.'],
@@ -336,7 +337,7 @@
     Object.keys(R.archivos).forEach(function(k){o.archivos[k]={nombre:R.archivos[k].nombre,fecha:R.archivos[k].fecha,n:R.archivos[k].n};});
     if(R.cmp){o.prod=R.cmp.prod;o.ambos=R.cmp.ambos;o.soloNueva=R.cmp.soloNueva.length;o.soloProd=R.cmp.soloProd.length;Object.keys(R.cmp.campos).forEach(function(k){o.campos[k]=R.cmp.campos[k].distintas;});}
     if(R.cc)o.calculo={ambos:R.cc.ambos,estatus:R.cc.est,sugerencia:R.cc.sug,demanda:R.cc.dem};
-    o.ventas=R.vtas||{};o.entradasCanceladas=R.canc;
+    o.ventas=R.vtas||{};o.bajoBV=R.A.filas.filter(function(r){return r.bajoBV;}).length;o.entradasCanceladas=R.canc;
     if(R.cCtl)o.control={ambos:R.cCtl.ambos,estatus:R.cCtl.est,sugerencia:R.cCtl.sug,demanda:R.cCtl.dem};
     return o;
   }
@@ -348,7 +349,7 @@
     var R=CD.res,h='';$('cd-res-card').style.display='block';
     h+='<div class="kpis"><div class="kpi"><b>'+F(R.A.filas.length)+'</b><span>claves armadas con los reportes</span></div>';
     if(R.cmp)h+='<div class="kpi"><b>'+F(R.cmp.prod)+'</b><span>claves en el Excel maestro de producción</span></div><div class="kpi"><b>'+F(R.cmp.soloNueva.length)+' / '+F(R.cmp.soloProd.length)+'</b><span>solo en la carga nueva / solo en producción</span></div>';
-    h+='<div class="kpi"><b>'+F(R.A.sinCompra.length)+'</b><span>claves SIN COMPRA</span></div>'+(R.canc&&R.canc.folios?'<div class="kpi"><b>'+F(R.canc.lineas)+'</b><span>líneas de entradas canceladas que hoy cuenta producción ('+F(R.canc.folios)+' folios)</span></div>':'')+'</div>';
+    h+='<div class="kpi"><b>'+F(R.A.sinCompra.length)+'</b><span>claves SIN COMPRA</span></div>'+(R.A.filas.some(function(r){return r.bajoBV;})?'<div class="kpi"><b>'+F(R.A.filas.filter(function(r){return r.bajoBV;}).length)+'</b><span>claves que no completan 1 unidad de venta: faltante (cambian su estatus contra producción)</span></div>':'')+(R.canc&&R.canc.folios?'<div class="kpi"><b>'+F(R.canc.lineas)+'</b><span>líneas de entradas canceladas que hoy cuenta producción ('+F(R.canc.folios)+' folios)</span></div>':'')+'</div>';
     var VV=Object.keys(R.vtas||{});if(VV.length){h+='<h3>Ventas del mes en curso (acumulado diario)</h3><div class="scroll"><table><thead><tr><th>Empresa</th><th>Corte</th><th>Acumulado del mes</th><th>Venta del día</th><th>Días</th><th>Claves con venta</th><th>Guardado</th></tr></thead><tbody>'+VV.map(function(e){var o=R.vtas[e];return'<tr><td>'+(e==='MF'?'Mas Ferre':e==='MAYOREO'?'Mayoreo':'SANVER')+'</td><td>'+E(o.corte)+'</td><td>'+F(Math.round(o.total))+'</td><td>'+(o.dia!=null?F(Math.round(o.dia)):'—')+'</td><td>'+(o.dias||'—')+'</td><td>'+(o.conVenta!=null?F(o.conVenta):'—')+'</td><td>'+(o.guardado?'Sí':'No')+'</td></tr>';}).join('')+'</tbody></table></div><p class="d">El cálculo de prueba usó este acumulado como venta del mes en curso, en lugar de lo que traía la plantilla mensual. Si la venta es de varios días es porque no se cargó algún día intermedio.</p>';}
     if(R.cmp){
       h+='<h3>Lo que trae el Detalle: carga nueva contra Excel maestro del '+R.fecha+'</h3><div class="scroll"><table><thead><tr><th>Dato</th><th>Iguales</th><th>Distintas</th><th>% igual</th><th>Ejemplos</th></tr></thead><tbody>';
@@ -389,7 +390,7 @@
     pintarPublicados();
     try{var r=await sb.from('lab_carga_dia').select('fecha,resumen,creado_por').order('fecha',{ascending:false}).limit(30);if(r.error)throw r.error;
       var L=r.data||[];if(!L.length){$('cd-hist').innerHTML='<p class="d">Todavía no hay días comparados.</p>';return;}
-      var c=function(o,k){return o&&o.campos&&o.campos[k]!=null?F(o.campos[k]):'—';};
+      var c=function(o,k){if(k==='ex'&&o&&o.campos&&o.campos.exSis!=null)k='exSis';return o&&o.campos&&o.campos[k]!=null?F(o.campos[k]):'—';};
       $('cd-hist').innerHTML='<div class="scroll"><table><thead><tr><th>Fecha</th><th>Claves</th><th>Solo nueva / solo prod.</th><th>Existencia</th><th>BO</th><th>Comprador</th><th>Rotación</th><th>T. entrega</th><th>Objetivo</th><th>ABC</th><th>Mismo estatus</th><th>Misma propuesta</th><th>Control estatus / propuesta</th><th>Quién</th></tr></thead><tbody>'+
         L.map(function(x){var o=x.resumen||{};return'<tr><td>'+E(x.fecha)+'</td><td>'+F(o.claves)+'</td><td>'+(o.soloNueva!=null?F(o.soloNueva)+' / '+F(o.soloProd):'—')+'</td><td>'+c(o,'ex')+'</td><td>'+c(o,'bo')+'</td><td>'+c(o,'comprador')+'</td><td>'+c(o,'rot')+'</td><td>'+c(o,'te')+'</td><td>'+c(o,'obj')+'</td><td>'+c(o,'abc')+'</td><td>'+(o.calculo?pct(o.calculo.estatus,o.calculo.ambos):'—')+'</td><td>'+(o.calculo?pct(o.calculo.sugerencia,o.calculo.ambos):'—')+'</td><td>'+(o.control?pct(o.control.estatus,o.control.ambos)+' / '+pct(o.control.sugerencia,o.control.ambos):'—')+'</td><td class="txt">'+E(x.creado_por||'')+'</td></tr>';}).join('')+'</tbody></table></div><p class="d">Las columnas de Existencia a ABC son claves <b>distintas</b> contra el Excel maestro de ese día. En BO las diferencias son esperadas: el correcto es el de las OCs.</p>';}
     catch(e){$('cd-hist').innerHTML='<p class="d">El historial se guarda cuando corras lab_tablas_07.sql.</p>';}
@@ -407,7 +408,7 @@
       add(x.nombre,[['Clave','Descripción','Comprador','Carga nueva','Excel maestro']].concat(x.det.map(function(d){return[d.clave,d.nombre,d.comprador,d.nueva,d.prod];})));});
     if(R.cc&&R.cc.det.length)add('Cálculo distinto',[['Clave','Comprador','Estatus producción','Estatus carga nueva','Propuesta producción','Propuesta carga nueva','Demanda producción','Demanda carga nueva','Existencia producción','Existencia carga nueva','BO producción','BO carga nueva']].concat(R.cc.det.map(function(d){return[d.clave,d.comprador,d.estProd,d.estNueva,d.sugProd,d.sugNueva,d.demProd,d.demNueva,d.exProd,d.exNueva,d.boProd,d.boNueva];})));
     var sc=new Set(R.A.sinCompra);
-    add('Detalle armado',[['Clave','Descripción','Marca','Unidad','ABC','Existencia','Grupo','Subgrupo','Sub-sub-grupo','Comprador','Rotación','Por qué esa rotación','T. entrega','Objetivo','BO','Estatus compra','Estatus venta','Fuera de indicadores']].concat(R.A.filas.map(function(r){return[r.clave,r.nombre,r.marca,r.unidad,r.abc,r.ex,r.grupo,r.subgrupo,r.subsub,r.comprador,r.rot,r.motivoRot||'',r.te,r.obj,r.bo,r.estC,r.estV,r.sinInd?'Sí':''];})));
+    add('Detalle armado',[['Clave','Descripción','Marca','Unidad','ABC','Existencia (cálculo)','Existencia (sistema)','Unidad básica de venta','Piezas por unidad de venta','No completa 1 unidad de venta','Grupo','Subgrupo','Sub-sub-grupo','Comprador','Rotación','Por qué esa rotación','T. entrega','Objetivo','BO','Estatus compra','Estatus venta','Fuera de indicadores']].concat(R.A.filas.map(function(r){return[r.clave,r.nombre,r.marca,r.unidad,r.abc,r.ex,r.exSis,r.ubv||'',r.fBV,r.bajoBV?'Sí':'',r.grupo,r.subgrupo,r.subsub,r.comprador,r.rot,r.motivoRot||'',r.te,r.obj,r.bo,r.estC,r.estV,r.sinInd?'Sí':''];})));
     XLSX.writeFile(wb,'Carga_del_dia_vs_produccion_'+R.fecha+'.xlsx');
   };
 })();
