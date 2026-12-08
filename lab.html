@@ -330,7 +330,7 @@ async function cargarDatos(){
   if(meses.length<24)throw new Error('Hay menos de 24 meses de ventas cargados; el laboratorio necesita al menos 2 años.');
   S.teInfo=new Map();
   // BO del CEDI completado con las OCs abiertas levantadas desde el día del cálculo (lab_bo.js)
-  paso('Revisando OCs abiertas para el BO…');S.boRes=await LABBO.ajustar(sb,est.claves||[],fecha);
+  paso('Revisando OCs abiertas para el BO…');S.boRes=est.fuente==='carga_dia'?null:await LABBO.ajustar(sb,est.claves||[],fecha);  // con la Carga del día el BO ya sale de las OCs del día
   const claves=[];S.info=new Map();S.prodK=new Map();
   // productos de producción → insumos que consumen (inverso de S.prod)
   S.prodDe=new Map();S.prod.forEach((og,ins)=>og.forEach(([o,f])=>{(S.prodDe.get(o)||S.prodDe.set(o,[]).get(o)).push([ins,f]);}));
