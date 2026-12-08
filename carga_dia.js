@@ -3,6 +3,7 @@
 //   RP03-08 (existencia, estatus, grupo, unidades) · RP01-23 y RP01-16 (OCs y BO) · RP01-07 (entradas)
 //   Tiempos de entrega y niveles de inventario (tiempo de entrega, objetivo, rotación y ABC) · RP06-09 (comprador)
 // y lo compara contra lo que el portal de producción guardó del Excel maestro ese mismo día.
+// BO: el correcto es el de las OCs abiertas (RP01-16); revisado por Fernando el 8-dic-2026: el BACK ORDER del sistema duplica cantidades y a veces no trae el detalle de la OC.
 // Funciones puras: reciben tablas (arreglo de filas) y no tocan la base. Necesitan P (plan_logica.js).
 (function(raiz){
   'use strict';
@@ -262,7 +263,7 @@
 
   // ── Comparación contra lo que guardó producción ese día (tabla detalle_diario) ──
   C.CAMPOS=[
-    ['ex','Existencia','existencias','n'],['bo','BO','back_order','n'],['comprador','Comprador','comprador','t'],['grupo','Grupo','grupo','t'],
+    ['ex','Existencia','existencias','n'],['bo','BO (de las OCs)','back_order','n'],['comprador','Comprador','comprador','t'],['grupo','Grupo','grupo','t'],
     ['rot','Rotación','rotacion','t'],['te','Tiempo de entrega','t_entrega','n'],['obj','Meses objetivo','obj_meses','n'],['abc','ABC','clasificacion','t'],['unidad','Unidad','unidad','t']];
   C.comparar=function(filas,prod){
     var A=new Map(filas.map(function(r){return[r.clave,r];})),B=new Map();
