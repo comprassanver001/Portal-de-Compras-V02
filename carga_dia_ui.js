@@ -62,6 +62,7 @@
     ['sinCompra','si','SIN COMPRA lo calcula el portal','Una clave es SIN COMPRA si no tiene OC, entrada, compra de entrega directa, existencia, BO ni venta SANVER en 12 meses. Sin esta opción se toma la rotación del archivo de tiempos.'],
     ['rotTrasCompra','opc','Rotación de una clave que ya tuvo su primera compra','',[['tiempos','La del archivo de tiempos'],['nuevos','NUEVOS durante los primeros días']]],
     ['diasNuevos','num','Días como NUEVOS después de la primera compra','Solo si arriba eliges NUEVOS.'],
+    ['edNoFrases','lista','Frases de la observación que NO son entrega directa','Se quitan de la observación de la OC antes de buscar sucursales o lugares. Ej.: «PINTURAS VINILICAS» (descuento en especie, no la sucursal Pinturas), «ROXANA MARTINEZ» (persona, no la sucursal Martínez).'],
     ['entradasFuera','lista','Estatus de entrada que no cuentan (RP01-24)','Una entrada con este estatus no cuenta como compra (SIN COMPRA), ni en el OTIF ni en costos. Hoy: CANCELADO.'],
     ['comprador','opc','De dónde sale el comprador','',[['rp0609','RP06-09 (comprador asignado)'],['tiempos','Archivo de tiempos']]]
   ];
@@ -325,6 +326,17 @@
       if(CD.D.baseProd&&CD.D.baseProd.length){ctx.bom=P.bomInsumos(CD.D.baseProd);var nP=P.aplicarProduccion(ctx);log.msg('🏭 Base de producción de la prueba: consumo sumado a '+F(nP)+' insumos.');}
       else await baseProduccion(null,ctx,log);
       await leerOcTipo(log);
+      // Entregas directas del mes con el RP01-07 (en lugar del Compras_por_ID armado)
+      try{await cargarCfgED();}catch(e){}
+      P.R.ED_NO=[...new Set((P.R.ED_NO||[]).concat((cfg.edNoFrases||[]).map(P.norm)))];
+      if(CD.D.rp0107&&CD.D.rp0123){var sinED=await cargarSinED(),ED=C.edDeEntradas(CD.D,{sinED:sinED,fuera:C.foliosFuera(CD.D.rp0124,cfg),tipo:P.R.OC_TIPO});
+        var ig=0,dis=0,tot=0;ED.meses.forEach(function(ym){ctx.ed.forEach(function(m,k){var a=Number(m[ym])||0,b=((ED.porClave.get(k)||{})[ym])||0;if(a||b){if(Math.abs(a-b)<=Math.max(0.01,a*0.005))ig++;else dis++;}});
+          ED.porClave.forEach(function(m,k){if(!ctx.ed.has(k)&&m[ym])dis++;});});
+        ED.meses.forEach(function(ym){ctx.ed.forEach(function(m){if(m&&m[ym]!=null)delete m[ym];});});
+        ED.porClave.forEach(function(m,k){var x=ctx.ed.get(k)||ctx.ed.set(k,{}).get(k);Object.keys(m).forEach(function(ym){x[ym]=m[ym];tot+=m[ym];});});
+        CD.edCmp={meses:ED.meses,iguales:ig,distintas:dis,claves:ED.porClave.size};
+        log.msg('🚚 Entregas directas con el RP01-07 ('+ED.meses.join(', ')+'): '+F(ED.porClave.size)+' claves, '+F(Math.round(tot))+' en unidad mínima. Contra el Compras_por_ID cargado en producción: '+F(ig)+' claves iguales, '+F(dis)+' distintas.'+(ED.sinEncabezado?' '+F(ED.sinEncabezado)+' entradas de OCs que no vienen en el RP01-23 no se clasificaron.':''));}
+      else log.msg('ℹ️ Sin RP01-07 y RP01-23: las entregas directas del mes salen del Compras_por_ID de producción.','w');
       try{ctx.boFrac=P.fracBoCEDI(P.ocLineas(wb),P.ocEncabezados(wb),await cargarSinED());}catch(e){log.msg('⚠️ BO de entregas directas: '+e.message,'w');}
       var ix=null;try{ix=(await sb.from('plan_publicacion').select('resumen').eq('id','dias').maybeSingle()).data;}catch(e){}
       var dias=Object.keys((ix&&ix.resumen&&ix.resumen.fechas)||{}).sort(),ant=dias.filter(function(d){return d<fecha;}).pop();
@@ -384,7 +396,7 @@
     Object.keys(R.archivos).forEach(function(k){o.archivos[k]={nombre:R.archivos[k].nombre,fecha:R.archivos[k].fecha,n:R.archivos[k].n};});
     if(R.cmp){o.prod=R.cmp.prod;o.ambos=R.cmp.ambos;o.soloNueva=R.cmp.soloNueva.length;o.soloProd=R.cmp.soloProd.length;Object.keys(R.cmp.campos).forEach(function(k){o.campos[k]=R.cmp.campos[k].distintas;});}
     if(R.cc)o.calculo={ambos:R.cc.ambos,estatus:R.cc.est,sugerencia:R.cc.sug,demanda:R.cc.dem};
-    o.ventas=R.vtas||{};o.bajoBV=R.A.filas.filter(function(r){return r.bajoBV;}).length;o.entradasCanceladas=R.canc;
+    o.ventas=R.vtas||{};o.entregasDirectas=CD.edCmp||null;o.bajoBV=R.A.filas.filter(function(r){return r.bajoBV;}).length;o.entradasCanceladas=R.canc;
     if(R.cCtl)o.control={ambos:R.cCtl.ambos,estatus:R.cCtl.est,sugerencia:R.cCtl.sug,demanda:R.cCtl.dem};
     return o;
   }

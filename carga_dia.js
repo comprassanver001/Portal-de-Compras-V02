@@ -49,6 +49,7 @@
     rotTrasCompra:'tiempos',// rotación de una clave que ya tuvo compra: 'tiempos' = la del archivo · 'nuevos' = NUEVOS los primeros días
     diasNuevos:90,
     comprador:'rp0609',     // de dónde sale el comprador: 'rp0609' o 'tiempos'
+    edNoFrases:['PINTURAS VINILICAS','ROXANA MARTINEZ'], // frases de la observación que NO son entrega directa
     entradasFuera:['CANCELADO'], // estatus de folio de entrada (RP01-24) que no cuentan como entrada
     exclusiones:[]          // [{tipo:'clave'|'oc'|'indicadores', valor, motivo, desde, hasta, por, en}]
   };
@@ -110,10 +111,10 @@
     return{lineas:L,n:L.length};
   };
   C.leer.rp0107=function(aoa,h){
-    var c=function(n){return col(h,n);},iR=c('FOLIO'),iD=c('FECHA REC'),iO=c('FOLIO OC'),iK=c('CLAVE'),iQ=c('CANT REC');
+    var c=function(n){return col(h,n);},iR=c('FOLIO'),iD=c('FECHA REC'),iO=c('FOLIO OC'),iK=c('CLAVE'),iQ=c('CANT REC'),iP=c('PZAS X UNIDAD'),iC=c('COMPRADOR');
     var L=[],desde=null,hasta=null;
     for(var i=h.fila+1;i<aoa.length;i++){var r=aoa[i]||[];var oc=P.clave(r[iO]),k=P.clave(r[iK]),f=P.fecha(r[iD]),q=P.num(r[iQ]);if(oc==null||k==null||!f||q==null)continue;
-      L.push({folio_rec:P.clave(r[iR])||0,folio_oc:oc,clave:k,fecha:f,cantidad:q});if(!desde||f<desde)desde=f;if(!hasta||f>hasta)hasta=f;}
+      L.push({folio_rec:P.clave(r[iR])||0,folio_oc:oc,clave:k,fecha:f,cantidad:q,pz:iP>=0?P.num(r[iP]):null,comprador:iC>=0?N(r[iC]):''});if(!desde||f<desde)desde=f;if(!hasta||f>hasta)hasta=f;}
     return{entradas:L,n:L.length,desde:desde,hasta:hasta};
   };
   C.leer.rp0124=function(aoa,h){
@@ -183,6 +184,21 @@
 
   C.fusionarEntradas=function(viejo,nuevo){var m=new Map(viejo?viejo.folios:[]);(nuevo?nuevo.folios:new Map()).forEach(function(v,k){m.set(k,v);});return{folios:m,n:m.size};};
   C.foliosFuera=function(d,cfg){var fx=new Set((C.cfg(cfg).entradasFuera||[]).map(N)),s=new Set();if(d)d.folios.forEach(function(v,k){if(fx.has(v.estatus))s.add(k);});return s;};
+  // Compras de entrega directa por clave y mes, con las entradas del RP01-07 y la observación de su OC en el RP01-23
+  // (reemplaza el Compras_por_ID armado). o = {sinED:Set, fuera:Set folios de entrada cancelados, tipo:Map folio OC→'ED'|'CEDI'}
+  // Cantidad en unidad mínima: CANT REC × PZAS X UNIDAD de la entrada ÷ PZASXUNIDAD_MINIMA del RP03-08.
+  C.edDeEntradas=function(D,o){
+    o=o||{};var R=D.rp0308?D.rp0308.claves:new Map(),ENC=D.rp0123?D.rp0123.ocs:new Map(),E=D.rp0609?D.rp0609.claves:new Map(),sin=o.sinED||new Set(),out=new Map(),meses={},n=0,sinEnc=0;
+    (D.rp0107?D.rp0107.entradas:[]).forEach(function(x){
+      if(o.fuera&&o.fuera.has(Number(x.folio_rec)))return;var ym=x.fecha.slice(0,7);meses[ym]=1;
+      var t=o.tipo&&o.tipo.get(Number(x.folio_oc)),ed;
+      if(t)ed=t==='ED';else{var e=ENC.get(x.folio_oc);if(!e){sinEnc++;return;}
+        var comp=x.comprador||((E.get(x.clave)||{}).comp)||'';sin.forEach(function(s){if(comp.indexOf(s)===0)comp=s;});
+        ed=P.esED(P.destinoED(e.obs),comp,sin);}
+      if(!ed)return;var u=R.get(x.clave),f=u&&u.pzMin>0&&x.pz>0?x.pz/u.pzMin:(u&&u.pzComp>0&&u.pzMin>0?u.pzComp/u.pzMin:1);
+      var m=out.get(x.clave)||out.set(x.clave,{}).get(x.clave);m[ym]=Math.round(((m[ym]||0)+x.cantidad*f)*10000)/10000;n++;});
+    return{porClave:out,meses:Object.keys(meses).sort(),lineas:n,sinEncabezado:sinEnc};
+  };
   // ── Exclusiones vigentes en una fecha ──
   C.vigentes=function(cfg,fecha){
     return(cfg.exclusiones||[]).filter(function(x){return x&&x.valor!=null&&String(x.valor).trim()!==''&&(!x.desde||x.desde<=fecha)&&(!x.hasta||x.hasta>=fecha);});

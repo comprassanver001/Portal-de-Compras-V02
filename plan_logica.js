@@ -757,14 +757,15 @@ P.ocLineas=wb=>{
 P.R.SANVER_SUC_ES_ED=false;  // "SANVER ALAMO", "SANVER LA FUENTE": entran al CEDI (confirmado por Compras, 14-oct-2026)
 P.SUCURSALES=['AHUATENO','ALAMO','ARISTA','ATLAPEXCO','BODEGA','CENTRO','CHICONTEPEC','COATZINTLA','DEL CARMEN','EL CARMEN','EBANO','LA FUENTE','LA RIVERA','MANTE','MARTINEZ','MERCADO','MORA','NARANJOS','PINTURAS','PUEBLO VIEJO','TAMIAHUA','TAMPICO','TEMPOAL','TIHUATLAN','TUXPAN','VALLES','VALLEZ','ZACATIPAN'];
 // Lugares y frases extra de entrega directa (se configuran en Cálculo diario → Entregas directas; plan_config id 'ed_destinos')
-P.R.ED_LUGARES=[];P.R.ED_FRASES=[];
-P.aplicarCfgED=v=>{const L=x=>(Array.isArray(x)?x:[]).map(P.norm).filter(Boolean);P.R.ED_LUGARES=L(v&&v.lugares);P.R.ED_FRASES=L(v&&v.frases);P.R.ED_REVISAR=v&&Array.isArray(v.revisar)?L(v.revisar):P.R.ED_REVISAR_DEF.slice();};
+P.R.ED_LUGARES=[];P.R.ED_FRASES=[];P.R.ED_NO=[];  // ED_NO: frases que NO son entrega directa (se borran de la observación antes de buscar lugares)
+P.aplicarCfgED=v=>{const L=x=>(Array.isArray(x)?x:[]).map(P.norm).filter(Boolean);P.R.ED_LUGARES=L(v&&v.lugares);P.R.ED_FRASES=L(v&&v.frases);P.R.ED_NO=L(v&&v.no);P.R.ED_REVISAR=v&&Array.isArray(v.revisar)?L(v.revisar):P.R.ED_REVISAR_DEF.slice();};
 // Palabras que vuelven dudosa una OC de entrega directa (la sucursal puede ser solo la razón del descuento, no el destino)
 P.R.ED_REVISAR_DEF=['APERTURA','APOYO','PAGO EN ESPECIE','BONIFICA','BONIFICADO','PROMO','PROMOCION','DESCUENTO','SIN CARGO'];P.R.ED_REVISAR=P.R.ED_REVISAR_DEF.slice();
 P.edRevisar=obs=>{const o=P.norm(obs||'');return P.R.ED_REVISAR.find(w=>new RegExp('(?:^|[^A-Z])'+w.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'(?![A-Z])').test(o))||null;};
 const escRx=x=>x.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
 P.destinoED=obs=>{
-  const o=P.norm(obs).replace(/^[^A-Z0-9]+/,'');if(!o)return null;
+  let o=P.norm(obs).replace(/^[^A-Z0-9]+/,'');if(!o)return null;
+  for(const x of (P.R.ED_NO||[]))o=o.replace(new RegExp('(^|[^A-Z])'+escRx(x)+'(?![A-Z])','g'),'$1 ').replace(/\s+/g,' ').trim();if(!o)return null;
   const LUG=[...P.SUCURSALES,...P.R.ED_LUGARES.map(escRx)].sort((a,b)=>b.length-a.length);
   const ALT='(?:CIUDAD |CD\\.? )?('+LUG.join('|')+')(?![A-Z])',SUC='(?:SUC(?:URSAL)?\\.? )?';
   const pre='(?:MAS FERRE(?:TERIAS)?\\.? (?:SANVER )?|MF )?'+(P.R.SANVER_SUC_ES_ED?'(?:SANVER (?!FORTE))?':'');
