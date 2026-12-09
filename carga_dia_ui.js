@@ -335,7 +335,7 @@
         ED.meses.forEach(function(ym){ctx.ed.forEach(function(m){if(m&&m[ym]!=null)delete m[ym];});});
         ED.porClave.forEach(function(m,k){var x=ctx.ed.get(k)||ctx.ed.set(k,{}).get(k);Object.keys(m).forEach(function(ym){x[ym]=m[ym];tot+=m[ym];});});
         CD.edCmp={meses:ED.meses,iguales:ig,distintas:dis,claves:ED.porClave.size};
-        log.msg('🚚 Entregas directas con el RP01-07 ('+ED.meses.join(', ')+'): '+F(ED.porClave.size)+' claves, '+F(Math.round(tot))+' en unidad mínima. Contra el Compras_por_ID cargado en producción: '+F(ig)+' claves iguales, '+F(dis)+' distintas.'+(ED.sinEncabezado?' '+F(ED.sinEncabezado)+' entradas de OCs que no vienen en el RP01-23 no se clasificaron.':''));}
+        log.msg('🚚 Entregas directas con el RP01-07 ('+ED.meses.join(', ')+'): '+F(ED.porClave.size)+' claves, '+F(Math.round(tot))+' en unidad mínima. Contra el Compras_por_ID cargado en producción: '+F(ig)+' claves iguales, '+F(dis)+' distintas.');if(ED.sinEncabezado)log.msg('⚠️ '+F(ED.sinEncabezado)+' entradas son de OCs que no vienen en el RP01-23 y no se pudieron clasificar como entrega directa o CEDI. Sube el RP01-23 completo (con OCs aplicadas, no solo pendientes).','w');}
       else log.msg('ℹ️ Sin RP01-07 y RP01-23: las entregas directas del mes salen del Compras_por_ID de producción.','w');
       try{ctx.boFrac=P.fracBoCEDI(P.ocLineas(wb),P.ocEncabezados(wb),await cargarSinED());}catch(e){log.msg('⚠️ BO de entregas directas: '+e.message,'w');}
       var ix=null;try{ix=(await sb.from('plan_publicacion').select('resumen').eq('id','dias').maybeSingle()).data;}catch(e){}
