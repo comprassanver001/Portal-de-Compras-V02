@@ -985,11 +985,11 @@ P.otifLinea=(l,recs,compromisos,lt)=>{
   if(!real&&Number(l.pend_inicial)<Number(l.cantidad_ped)-1e-9)return null;
   const rec=(recs||[]).slice().sort((a,b)=>a.fecha<b.fecha?-1:1);if(!rec.length)return null;
   // Fecha compromiso: la capturada por el comprador; si no hay, la de POR DEFECTO = fecha de la OC + meses de entrega
-  // de la clave × 30 días. Solo si la clave no tiene tiempo de entrega se usa la fecha de entrega de la OC (si es válida).
+  // de la clave × 30 días. Dic-2026 (Fernando): la fecha de entrega que trae la OC YA NO se usa; sin compromiso ni tiempo
+  // de entrega la línea queda SIN FECHA (cuenta para In Full, no para On Time).
   let ref=null,base='SIN FECHA';
   if(compromisos.has(Number(l.folio))){ref=compromisos.get(Number(l.folio));base='COMPROMISO CAPTURADO';}
   else if(l.fecha_oc&&Number(lt)>0){const d=new Date(l.fecha_oc+'T12:00:00Z');d.setUTCDate(d.getUTCDate()+Math.round(Number(lt)*P.R.DIAS_MES));ref=d.toISOString().slice(0,10);base='COMPROMISO POR DEFECTO';}
-  else if(l.fecha_entrega&&(!l.fecha_oc||l.fecha_entrega>l.fecha_oc)){ref=l.fecha_entrega;base='ENTREGA EN OC (sin tiempo de entrega)';}
   const tot=rec.reduce((t,r)=>t+Number(r.cantidad),0);const ult=rec[rec.length-1].fecha;
   // Completa: lo recibido cubre lo pedido (si el recibo viene en otra unidad, también se compara × piezas por unidad)
   const ped=Number(l.cantidad_ped),pz=Math.max(1,...rec.map(r=>Number(r.pzas)||1)),full=tot>=ped-1e-9||(pz>1&&tot*pz>=ped-1e-9);

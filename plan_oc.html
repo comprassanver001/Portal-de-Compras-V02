@@ -100,10 +100,9 @@ const DIAS_MES=30;
 const d10=v=>v==null||v===''?null:String(v).slice(0,10);
 const sumaDias=(f,n)=>{const d=new Date(f+'T12:00:00Z');d.setUTCDate(d.getUTCDate()+n);return d.toISOString().slice(0,10);};
 // Compromiso POR DEFECTO de una línea = fecha de la OC + meses de entrega de la clave × 30 días.
-// Solo si la clave no tiene tiempo de entrega se usa la entrega de la OC (si es posterior a la fecha de la OC).
+// Dic-2026: la fecha de entrega que trae la OC ya no se usa ni se muestra; sin tiempo de entrega queda SIN FECHA.
 function refLinea(l,lt){
   if(l.fecha_oc&&Number(lt)>0)return{ref:sumaDias(l.fecha_oc,Math.round(Number(lt)*DIAS_MES)),tipo:'DEFECTO'};
-  if(l.fecha_entrega&&(!l.fecha_oc||l.fecha_entrega>l.fecha_oc))return{ref:l.fecha_entrega,tipo:'OC'};
   return{ref:null,tipo:'SIN FECHA'};
 }
 // Agrupa líneas abiertas por folio. ltMap: clave → meses de entrega
@@ -121,10 +120,9 @@ function agruparOC(lineas,comp,ltMap){
   });
   return[...m.values()].map(o=>{
     o.comprador=Object.entries(o.compradores).sort((a,b)=>b[1]-a[1])[0][0];
-    // Entrega en OC = la que puso el comprador (solo referencia). Compromiso por defecto = la línea que llega al final.
-    const fe=o.claves.map(l=>l.fecha_entrega).filter(Boolean).sort();o.entrega_oc=fe.length?fe[0]:null;
+    // Compromiso por defecto = la línea que llega al final (fecha de la OC + tiempo de entrega de cada clave)
     const refs=o.claves.filter(l=>l.ref);o.defecto=refs.length?refs.map(l=>l.ref).sort().pop():null;
-    o.tipo=refs.some(l=>l.tipo==='DEFECTO')?'DEFECTO':refs.length?'OC':'SIN FECHA';
+    o.tipo=refs.length?'DEFECTO':'SIN FECHA';
     const c=comp.get(o.folio);o.compromiso=c&&c.fecha?d10(c.fecha):null;o.comentario=c?c.comentario:'';o.usuario=c?c.usuario:'';o.cuando=c?c.actualizado_en:null;o.anterior=c?d10(c.fecha_anterior):null;
     o.ref=o.compromiso||o.defecto;   // compromiso capturado o, si no hay, el de por defecto: contra esta fecha se mide el OTIF
     return o;
@@ -272,16 +270,16 @@ function pintar(){
   const kc=k=>' clk'+(KF===k?' on':'')+'" onclick="kf(\''+k+'\')" title="'+(KF===k?'Clic para quitar el filtro':'Clic para ver solo estas OCs en la tabla')+'"';
   document.getElementById('kpis').innerHTML='<div class="kpi clk'+(KF?'':' on')+'" onclick="KF=\'\';pintar()" title="Clic para ver todas"><b>'+v0.length.toLocaleString('es-MX')+'</b><span>OCs abiertas'+(f.mes==='REF'?' con compromiso este mes':f.mes==='OC'?' creadas este mes':'')+'</span></div><div class="kpi'+kc('cap')+'><b>'+(v0.length?Math.round(con/v0.length*100):0)+'%</b><span>con compromiso capturado ('+con.toLocaleString('es-MX')+')</span></div><div class="kpi'+kc('venc')+'><b>'+venc.toLocaleString('es-MX')+'</b><span>con fecha ya vencida</span></div><div class="kpi'+kc('def')+'><b>'+est.toLocaleString('es-MX')+'</b><span>con compromiso por defecto (OC + entrega)</span></div>'+(f.tipo!=='ED'?'<div class="kpi clk'+(f.dep?' on':'')+'" onclick="document.getElementById(\'f-dep\').checked=!document.getElementById(\'f-dep\').checked;pintar()" title="Clic para filtrar"><b style="color:var(--err)">'+dep.toLocaleString('es-MX')+'</b><span>por depurar (+'+DEPURAR+' días)</span></div>':'')+(AVISO_LT?'<div class="kpi" style="border-color:var(--err);color:var(--err);font-size:12px;max-width:420px">'+esc(AVISO_LT)+'</div>':'');
   const puede=!!document.getElementById('quien').value;
-  let html='<tr><th>Folio</th><th>Proveedor</th><th>Comprador</th><th>Fecha OC</th><th>Entrega en OC</th><th class="num">Claves</th><th class="num">Pendiente</th><th>Fecha compromiso</th><th>Comentario</th><th></th><th>Capturó</th></tr>';
+  let html='<tr><th>Folio</th><th>Proveedor</th><th>Comprador</th><th>Fecha OC</th><th class="num">Claves</th><th class="num">Pendiente</th><th>Fecha compromiso</th><th>Comentario</th><th></th><th>Capturó</th></tr>';
   v.slice(0,800).forEach(o=>{
     const ref=o.ref;const vencida=ref&&ref<h;
-    html+='<tr'+(vencida?' class="vencida"':'')+' data-f="'+o.folio+'"><td><a class="lk" onclick="toggle('+o.folio+')">'+o.folio+'</a></td><td>'+esc(o.proveedor)+(o.ed?' <span class="chip c-no" title="Entrega directa a sucursal: no cuenta para OTIF, Target ni vencidas del CEDI">→ '+esc(o.destino||'sucursal')+'</span>':'')+'</td><td>'+esc(o.comprador)+'</td><td>'+fmtF(o.fecha_oc)+'</td><td>'+fmtF(o.entrega_oc)+'</td>'
+    html+='<tr'+(vencida?' class="vencida"':'')+' data-f="'+o.folio+'"><td><a class="lk" onclick="toggle('+o.folio+')">'+o.folio+'</a></td><td>'+esc(o.proveedor)+(o.ed?' <span class="chip c-no" title="Entrega directa a sucursal: no cuenta para OTIF, Target ni vencidas del CEDI">→ '+esc(o.destino||'sucursal')+'</span>':'')+'</td><td>'+esc(o.comprador)+'</td><td>'+fmtF(o.fecha_oc)+'</td>'
       +'<td class="num">'+o.claves.length+'</td><td class="num">'+o.pend.toLocaleString('es-MX')+'</td>'
       +'<td><input type="date" id="d-'+o.folio+'" value="'+(o.compromiso||o.defecto||'')+'"'+(puede?'':' disabled')+'> '+(o.compromiso?'<span class="chip '+(vencida?'c-v':'c-ok')+'">'+(vencida?'vencida hace '+edad(ref,h).toLocaleString('es-MX')+' días':'capturada')+'</span>':o.defecto?'<span class="chip '+(vencida?'c-v':'c-no')+'" title="Fecha de la OC + meses de entrega de la clave. Cámbiala y guarda cuando el proveedor confirme la fecha real.">'+(vencida?'vencida hace '+edad(ref,h).toLocaleString('es-MX')+' días · ':'')+'por defecto</span>':'<span class="chip c-v">sin fecha</span>')+(o.anterior&&o.anterior!==o.compromiso?'<div class="who">antes: '+fmtF(o.anterior)+'</div>':'')+'</td>'
       +'<td><input type="text" id="c-'+o.folio+'" value="'+esc(o.comentario||'')+'" placeholder="opcional"'+(puede?'':' disabled')+'></td>'
       +'<td><button class="sm" onclick="guardar('+o.folio+')"'+(puede?'':' disabled')+'>Guardar</button></td>'
       +'<td class="who">'+(o.usuario?esc(o.usuario)+'<br>'+new Date(o.cuando).toLocaleString('es-MX',{dateStyle:'short',timeStyle:'short'}):'')+'</td></tr>';
-    if(ABIERTO.has(o.folio))html+=o.claves.map(l=>'<tr class="lines"><td></td><td colspan="4">Clave '+l.clave+'</td><td></td><td class="num">'+Number(l.cantidad_pend).toLocaleString('es-MX')+' de '+Number(l.cantidad_ped).toLocaleString('es-MX')+'</td><td colspan="4">Por defecto: '+fmtF(l.ref)+' <span class="who">'+(l.tipo==='DEFECTO'?'(OC '+fmtF(l.fecha_oc)+' + entrega de la clave)':l.tipo==='OC'?'(clave sin tiempo de entrega: se usa la de la OC)':'')+' · Entrega en OC: '+fmtF(l.fecha_entrega)+'</span></td></tr>').join('');
+    if(ABIERTO.has(o.folio))html+=o.claves.map(l=>'<tr class="lines"><td></td><td colspan="3">Clave '+l.clave+'</td><td></td><td class="num">'+Number(l.cantidad_pend).toLocaleString('es-MX')+' de '+Number(l.cantidad_ped).toLocaleString('es-MX')+'</td><td colspan="4">Por defecto: '+(l.ref?fmtF(l.ref)+' <span class="who">(OC '+fmtF(l.fecha_oc)+' + entrega de la clave)</span>':'<span class="who">sin fecha: la clave no tiene tiempo de entrega; captura la fecha compromiso</span>')+'</td></tr>').join('');
   });
   if(v.length>800)html+='<tr><td colspan="11" class="d">Se muestran 800 de '+v.length+'. Usa los filtros para ver el resto.</td></tr>';
   if(!v.length)html+='<tr><td colspan="11" class="d">No hay OCs con esos filtros.</td></tr>';
