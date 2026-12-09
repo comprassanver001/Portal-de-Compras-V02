@@ -63,6 +63,8 @@
     ['rotTrasCompra','opc','Rotación de una clave que ya tuvo su primera compra','',[['tiempos','La del archivo de tiempos'],['nuevos','NUEVOS durante los primeros días']]],
     ['diasNuevos','num','Días como NUEVOS después de la primera compra','Solo si arriba eliges NUEVOS.'],
     ['edNoFrases','lista','Frases de la observación que NO son entrega directa','Se quitan de la observación de la OC antes de buscar sucursales o lugares. Ej.: «PINTURAS VINILICAS» (descuento en especie, no la sucursal Pinturas), «ROXANA MARTINEZ» (persona, no la sucursal Martínez).'],
+    ['edOcSi','lista','OCs que SÍ son entrega directa','Folios de OC que cuentan como entrega directa aunque en producción estén marcados CEDI o la observación no lo diga.'],
+    ['edOcCedi','lista','OCs que son CEDI (no entrega directa)','Folios de OC que no cuentan como entrega directa aunque la observación mencione una sucursal.'],
     ['entradasFuera','lista','Estatus de entrada que no cuentan (RP01-24)','Una entrada con este estatus no cuenta como compra (SIN COMPRA), ni en el OTIF ni en costos. Hoy: CANCELADO.'],
     ['comprador','opc','De dónde sale el comprador','',[['rp0609','RP06-09 (comprador asignado)'],['tiempos','Archivo de tiempos']]]
   ];
@@ -329,7 +331,7 @@
       // Entregas directas del mes con el RP01-07 (en lugar del Compras_por_ID armado)
       try{await cargarCfgED();}catch(e){}
       P.R.ED_NO=[...new Set((P.R.ED_NO||[]).concat((cfg.edNoFrases||[]).map(P.norm)))];
-      if(CD.D.rp0107&&CD.D.rp0123){var sinED=await cargarSinED(),ED=C.edDeEntradas(CD.D,{sinED:sinED,fuera:C.foliosFuera(CD.D.rp0124,cfg),tipo:P.R.OC_TIPO});
+      if(CD.D.rp0107&&CD.D.rp0123){var sinED=await cargarSinED(),ED=C.edDeEntradas(CD.D,{sinED:sinED,fuera:C.foliosFuera(CD.D.rp0124,cfg),tipo:(function(){var m=new Map(P.R.OC_TIPO||[]);(cfg.edOcSi||[]).forEach(function(f){if(Number(f))m.set(Number(f),'ED');});(cfg.edOcCedi||[]).forEach(function(f){if(Number(f))m.set(Number(f),'CEDI');});return m;})()});
         var ig=0,dis=0,tot=0;ED.meses.forEach(function(ym){ctx.ed.forEach(function(m,k){var a=Number(m[ym])||0,b=((ED.porClave.get(k)||{})[ym])||0;if(a||b){if(Math.abs(a-b)<=Math.max(0.01,a*0.005))ig++;else dis++;}});
           ED.porClave.forEach(function(m,k){if(!ctx.ed.has(k)&&m[ym])dis++;});});
         ED.meses.forEach(function(ym){ctx.ed.forEach(function(m){if(m&&m[ym]!=null)delete m[ym];});});

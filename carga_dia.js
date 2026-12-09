@@ -49,7 +49,9 @@
     rotTrasCompra:'tiempos',// rotación de una clave que ya tuvo compra: 'tiempos' = la del archivo · 'nuevos' = NUEVOS los primeros días
     diasNuevos:90,
     comprador:'rp0609',     // de dónde sale el comprador: 'rp0609' o 'tiempos'
-    edNoFrases:['PINTURAS VINILICAS','ROXANA MARTINEZ'], // frases de la observación que NO son entrega directa
+    edNoFrases:['PINTURAS VINILICAS','ROXANA MARTINEZ'],
+    edOcSi:['114615','114616'], // OCs que sí son entrega directa (ganan sobre el tipo definido a mano en producción)
+    edOcCedi:[],               // OCs que son CEDI aunque la observación diga otra cosa // frases de la observación que NO son entrega directa
     entradasFuera:['CANCELADO'], // estatus de folio de entrada (RP01-24) que no cuentan como entrada
     exclusiones:[]          // [{tipo:'clave'|'oc'|'indicadores', valor, motivo, desde, hasta, por, en}]
   };
@@ -111,10 +113,10 @@
     return{lineas:L,n:L.length};
   };
   C.leer.rp0107=function(aoa,h){
-    var c=function(n){return col(h,n);},iR=c('FOLIO'),iD=c('FECHA REC'),iO=c('FOLIO OC'),iK=c('CLAVE'),iQ=c('CANT REC'),iP=c('PZAS X UNIDAD'),iC=c('COMPRADOR');
+    var c=function(n){return col(h,n);},iR=c('FOLIO'),iD=c('FECHA REC'),iO=c('FOLIO OC'),iK=c('CLAVE'),iQ=c('CANT REC'),iP=c('PZAS X UNIDAD'),iC=c('COMPRADOR'),iU=c('UNIDAD');
     var L=[],desde=null,hasta=null;
     for(var i=h.fila+1;i<aoa.length;i++){var r=aoa[i]||[];var oc=P.clave(r[iO]),k=P.clave(r[iK]),f=P.fecha(r[iD]),q=P.num(r[iQ]);if(oc==null||k==null||!f||q==null)continue;
-      L.push({folio_rec:P.clave(r[iR])||0,folio_oc:oc,clave:k,fecha:f,cantidad:q,pz:iP>=0?P.num(r[iP]):null,comprador:iC>=0?N(r[iC]):''});if(!desde||f<desde)desde=f;if(!hasta||f>hasta)hasta=f;}
+      L.push({folio_rec:P.clave(r[iR])||0,folio_oc:oc,clave:k,fecha:f,cantidad:q,pz:iP>=0?P.num(r[iP]):null,unidad:iU>=0?N(r[iU]):'',comprador:iC>=0?N(r[iC]):''});if(!desde||f<desde)desde=f;if(!hasta||f>hasta)hasta=f;}
     return{entradas:L,n:L.length,desde:desde,hasta:hasta};
   };
   C.leer.rp0124=function(aoa,h){
@@ -195,7 +197,7 @@
       if(t)ed=t==='ED';else{var e=ENC.get(x.folio_oc);if(!e){sinEnc++;return;}
         var comp=x.comprador||((E.get(x.clave)||{}).comp)||'';sin.forEach(function(s){if(comp.indexOf(s)===0)comp=s;});
         ed=P.esED(P.destinoED(e.obs),comp,sin);}
-      if(!ed)return;var u=R.get(x.clave),f=u&&u.pzMin>0&&x.pz>0?x.pz/u.pzMin:(u&&u.pzComp>0&&u.pzMin>0?u.pzComp/u.pzMin:1);
+      if(!ed)return;var u=R.get(x.clave),f=u&&x.unidad&&u.umin&&x.unidad===u.umin?1:u&&u.pzMin>0&&x.pz>0?x.pz/u.pzMin:(u&&u.pzComp>0&&u.pzMin>0?u.pzComp/u.pzMin:1);
       var m=out.get(x.clave)||out.set(x.clave,{}).get(x.clave);m[ym]=Math.round(((m[ym]||0)+x.cantidad*f)*10000)/10000;n++;});
     return{porClave:out,meses:Object.keys(meses).sort(),lineas:n,sinEncabezado:sinEnc};
   };
