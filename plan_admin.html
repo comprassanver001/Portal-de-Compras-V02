@@ -638,7 +638,7 @@ async function rachasIniciales(ctx,prevEst,log){
   log.msg('⏳ Primera vez: calculando desde cuándo están en faltante ('+fmt(falt.length)+') o riesgo ('+fmt(rsg.length)+')…');
   try{
     const d0=new Date(f0+'T12:00:00');d0.setDate(d0.getDate()-120);const desde=d0.toISOString().slice(0,10);
-    const dias=(await todo(()=>sb.from('dias_cargados').select('fecha').gte('fecha',desde).lte('fecha',f0).order('fecha'))).map(x=>String(x.fecha).slice(0,10));
+    const dias=(await todo(()=>sb.from('dias_cargados').select('fecha').eq('archivado',false).gte('fecha',desde).lte('fecha',f0).order('fecha'))).map(x=>String(x.fecha).slice(0,10));
     const ag=new Set();
     for(let i=0;i<falt.length;i+=150){(await todo(()=>sb.from('plan_agotados_dia').select('clave,fecha').eq('empresa','SANVER').in('clave',falt.slice(i,i+150)).gte('fecha',desde).lte('fecha',f0).order('clave').order('fecha'))).forEach(x=>ag.add(Number(x.clave)+'|'+String(x.fecha).slice(0,10)));}
     falt.forEach(k=>{let i=dias.length-1;if(i<0||dias[i]!==f0){return;}while(i>0&&ag.has(k+'|'+dias[i-1]))i--;const pv=ctx.prevEst.get(k);if(pv){pv.eD=dias[i];pv.eDx=i===0;}});
@@ -668,7 +668,7 @@ async function reconstruirHistorial(log){
   const desde=document.getElementById('rh-desde').value||'2026-10-01';
   const{data:pub}=await sb.from('plan_publicacion').select('fecha').eq('id','estado').maybeSingle();
   const hasta=pub&&pub.fecha?pub.fecha:new Date().toISOString().slice(0,10);
-  const dias=(await todo(()=>sb.from('dias_cargados').select('fecha').gte('fecha',desde).lte('fecha',hasta).order('fecha'))).map(x=>String(x.fecha).slice(0,10));
+  const dias=(await todo(()=>sb.from('dias_cargados').select('fecha').eq('archivado',false).gte('fecha',desde).lte('fecha',hasta).order('fecha'))).map(x=>String(x.fecha).slice(0,10));
   if(!dias.length)throw new Error('No hay días cargados entre '+desde+' y '+hasta+'.');
   log.msg('↺ Reconstruyendo '+dias.length+' días del '+dias[0]+' al '+dias[dias.length-1]+'…');
   const{ctx}=await contexto(log);ctx.prevEst=new Map();ctx.prevFecha=null;await baseProduccion(null,ctx,log);
