@@ -50,8 +50,8 @@
     diasNuevos:90,
     comprador:'rp0609',     // de dónde sale el comprador: 'rp0609' o 'tiempos'
     edNoFrases:['PINTURAS VINILICAS','ROXANA MARTINEZ'],
-    edOcSi:['114615','114616'], // OCs que sí son entrega directa (ganan sobre el tipo definido a mano en producción)
-    edOcCedi:[],               // OCs que son CEDI aunque la observación diga otra cosa // frases de la observación que NO son entrega directa
+    edOcSi:['114616'], // OCs que sí son entrega directa (ganan sobre el tipo definido a mano en producción)
+    edOcCedi:['114615'],             // OCs que son CEDI aunque la observación diga otra cosa // frases de la observación que NO son entrega directa
     entradasFuera:['CANCELADO'], // estatus de folio de entrada (RP01-24) que no cuentan como entrada
     exclusiones:[]          // [{tipo:'clave'|'oc'|'indicadores', valor, motivo, desde, hasta, por, en}]
   };
