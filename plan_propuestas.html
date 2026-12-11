@@ -7,7 +7,7 @@
 <title>Propuestas de compra</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
-<script src="plan_logica.js?v=20261211a" charset="utf-8"></script>
+<script src="plan_logica.js?v=20261211b" charset="utf-8"></script>
 <script src="lab_bo.js?v=20261125b" charset="utf-8"></script>
 <script src="lab_aplicar.js?v=20261208a" charset="utf-8"></script>
 <script src="plan_ms.js?v=20261105a" charset="utf-8"></script>
@@ -142,6 +142,14 @@ tr.lin-q td{background:#fbfcff}
     <input type="file" id="f-arch" accept=".xlsx,.xls,.xlsm" style="display:none" onchange="subirPlantilla(this.files[0])">
   </div>
 </main>
+<div id="proybg" onclick="if(event.target===this)this.style.display='none'" style="display:none;position:fixed;inset:0;background:rgba(15,23,42,.45);z-index:21;align-items:center;justify-content:center">
+  <div class="card" style="max-width:640px;width:94%;max-height:86vh;overflow:auto">
+    <div style="display:flex;justify-content:space-between;align-items:center"><h3 id="proy-tit" style="margin:0"></h3><button class="sec" onclick="$('proybg').style.display='none'">✕</button></div>
+    <div id="proy-res" style="margin:10px 0;font-size:13px"></div>
+    <table><thead><tr><th>Mes</th><th class="num">Inicia</th><th class="num">Llega</th><th class="num">Venta esperada</th><th class="num">Termina</th></tr></thead><tbody id="proy-body"></tbody></table>
+    <p class="mut" style="font-size:11px;margin-top:8px">Simulación día por día desde hoy: existencia + OCs abiertas (fecha compromiso o fecha de la OC + T. entrega; las atrasadas se suponen en 7 días) + este pedido, menos la venta base del portal ajustada con la temporada del año pasado (×índice). En rojo los meses que terminan sin inventario.</p>
+  </div>
+</div>
 <div id="pinbg" style="display:none;position:fixed;inset:0;background:rgba(15,23,42,.45);z-index:20;align-items:center;justify-content:center">
   <div class="card" style="width:420px;max-width:92vw;margin:0">
     <h2 id="pin-tit">Autorizar folio</h2>
@@ -415,6 +423,7 @@ async function abrirFolio(folio){
   const f=S.folios.find(x=>x.folio===folio)||(await sb.from('plan_propuestas').select('*').eq('folio',folio).maybeSingle()).data;if(!f){toast('No encontré el folio');return;}
   if(!S.actual||S.actual.folio!==f.folio)S.flt={q:'',sem:'',prov:'',marca:'',rot:'',niv:'',mot:'',dif:''};
   S.actual=f;S.lineas=await todo(()=>sb.from('plan_propuesta_lineas').select('*').eq('folio',folio).order('clave'));
+  await cargarProyDatos();
   // Folios abiertos: el semáforo y los avisos se recalculan con la regla vigente (los autorizados o cancelados se quedan como se firmaron)
   if(ABIERTOS.includes(f.estado)){const ahora=new Date().toISOString();for(const l of S.lineas){if(!l.surt)continue;const e=evaluar(l),av=e.avisos.join(' | ')||null;
     if(e.sem!==l.semaforo||av!==l.avisos){l.semaforo=e.sem;l.avisos=av;try{await sb.from('plan_propuesta_lineas').update({semaforo:l.semaforo,avisos:l.avisos,actualizado_en:ahora}).eq('folio',folio).eq('clave',l.clave);}catch(x){}}}}
@@ -431,7 +440,40 @@ function estFolio(p){if(!conBO()||!(Number(p.bo)>0))return esc(p.est||'')+P.nivC
   return esc(v.est||'')+P.nivChip(v)+(v.est!==p.est||(v.nv!==p.nv&&!v.boCub)?'<div class="badge" title="Estatus solo con existencia (como las alarmas)">sin BO: '+esc(p.est||'')+(p.nv?' · '+p.nv.toLowerCase():'')+'</div>':'');}
 // Cálculo de la clave con el tipo de compra del folio (nacional o importación); en folios normales es el cálculo tal cual
 const pp=l=>P.dualP(l.portal||{},tipoF(),{cont:!!(S.actual&&S.actual.min_cont)});
-function evaluar(l){return P.propLinea(pp(l),l.surt||null,{conBO:conBO()});}
+// Proyección a futuro (dic-2026): ventas mensuales SANVER y OCs abiertas de las claves del folio; se agrega como aviso
+function proyLinea(l,ped){
+  if(!P.proyeccion||!S.ventasF||ped==null)return null;
+  const q=pp(l),k=Number(l.clave),ocs=q.tipo?[]:(S.ocsF&&S.ocsF.get(k))||[];
+  try{return P.proyeccion(q,S.ventasF.get(k)||{},Number(ped)||0,hoyISO(),ocs,conBO());}catch(e){return null;}
+}
+const hoyISO=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');};
+const PROY_L={AGOTA:'⛔ Se agota antes de que llegue',CORTO:'🔻 Quedaría corto',SOBRE:'🔺 Sobre inventario',OK:'✅ Dentro del rango'};
+function conProy(e,l,ped){const pr=proyLinea(l,ped);if(pr){e.proy=pr;e.avisos=[...(e.avisos||[]),'📈 Proyección: '+PROY_L[pr.res]+' — '+pr.txt+(pr.temporada?' (con temporada del año pasado)':'')];}return e;}
+function evaluar(l){const e=P.propLinea(pp(l),l.surt||null,{conBO:conBO()});return l.surt&&l.surt.pedido!=null?conProy(e,l,l.surt.pedido):e;}
+async function cargarProyDatos(){
+  S.ventasF=new Map();S.ocsF=new Map();
+  const ks=[...new Set(S.lineas.map(l=>Number(l.clave)))];if(!ks.length)return;
+  try{
+    for(let i=0;i<ks.length;i+=150){const{data}=await sb.from('plan_ventas').select('clave,meses').eq('empresa','SANVER').in('clave',ks.slice(i,i+150));(data||[]).forEach(r=>S.ventasF.set(Number(r.clave),r.meses||{}));}
+    const ocs=[];for(let i=0;i<ks.length;i+=150){const{data}=await sb.from('plan_oc_lineas').select('folio,clave,fecha_oc,cantidad_pend,entrega_directa,destino,cancelada').in('clave',ks.slice(i,i+150)).is('cerrada_en',null).gt('cantidad_pend',0);ocs.push(...(data||[]));}
+    const vivas=ocs.filter(o=>!o.entrega_directa&&!o.cancelada&&!String(o.destino||'').trim());
+    const fol=[...new Set(vivas.map(o=>o.folio))],comp=new Map();
+    for(let i=0;i<fol.length;i+=150){const{data}=await sb.from('plan_oc_compromiso').select('folio,fecha').in('folio',fol.slice(i,i+150));(data||[]).forEach(r=>comp.set(Number(r.folio),r.fecha));}
+    vivas.forEach(o=>{const k=Number(o.clave),r=S.byClave.get(k),lt=Number((r&&r.lt)||0);
+      let f=comp.get(Number(o.folio))||null;if(!f&&o.fecha_oc&&lt>0){const d=new Date(String(o.fecha_oc).slice(0,10)+'T12:00:00');d.setDate(d.getDate()+Math.round(lt*30));f=d.toISOString().slice(0,10);}
+      (S.ocsF.get(k)||S.ocsF.set(k,[]).get(k)).push({cant:Number(o.cantidad_pend)||0,fecha:f?String(f).slice(0,10):null,folio:o.folio});});
+  }catch(e){console.warn('proyección',e);}
+}
+function verProy(clave){
+  const l=S.lineas.find(x=>Number(x.clave)===Number(clave));if(!l)return;
+  const ped=l.pedido_aut!=null?l.pedido_aut:(l.surt&&l.surt.pedido);const pr=proyLinea(l,ped);if(!pr){toast('Sin consumo o sin datos para proyectar');return;}
+  const p=l.portal||{},MES=['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic'],mL=m=>MES[Number(m.slice(5))-1]+' '+m.slice(2,4);
+  $('proy-tit').textContent='Proyección · '+clave+' · '+(p.n||'');
+  $('proy-res').innerHTML='<b>'+PROY_L[pr.res]+'</b> — '+esc(pr.txt)+'<div class="mut" style="margin-top:4px">Pedido de '+nf(ped)+' llega el '+fF(pr.llega)+' (T. entrega '+nf(pp(l).lt,1)+' meses) · venta mensual base '+nf(P.baseRec(pp(l)).c,1)+(pr.temporada?' ajustada con la temporada del año pasado':' pareja (sin temporada)')
+    +(pr.lleg.filter(x=>x.t!=='PEDIDO').length?' · otras llegadas: '+pr.lleg.filter(x=>x.t!=='PEDIDO').map(x=>nf(x.q)+(x.t==='OC'?'':' ('+x.t+')')).join(', '):'')+'</div>';
+  $('proy-body').innerHTML=pr.meses.map(m=>'<tr'+(m.fin<=0?' style="background:#fdecec"':'')+'><td>'+mL(m.mes)+'</td><td class="num">'+nf(m.ini)+'</td><td class="num">'+(m.ent?'+'+nf(m.ent):'')+'</td><td class="num">'+nf(m.ven)+(m.idx!==1?' <span class="mut">×'+m.idx+'</span>':'')+'</td><td class="num"><b>'+nf(m.fin)+'</b></td></tr>').join('');
+  $('proybg').style.display='flex';
+}
 const baseTxt=e=>e.br&&e.br.b?P.BASE_L[e.br.b]:'—';
 // ── Ajustes del autorizante (nov-2026 · plan_tablas_28.sql) ──
 // En EN REVISION, Jefe, Gerente o Dirección desbloquean con su PIN y ponen su cantidad por clave (pedido_aut) con motivo;
@@ -443,7 +485,7 @@ const modoRev=()=>!!(S.rev&&S.actual&&S.actual.estado==='EN REVISION'&&S.rev.fol
 const verAut=()=>modoRev()||(S.lineas||[]).some(l=>l.pedido_aut!=null||l.agregada_aut);
 const faltaMotAut=l=>ajustada(l)&&(!l.aut_motivo||(l.aut_motivo==='Otro'&&!String(l.aut_comentario||'').trim()));
 // Cálculo con la cantidad final (la del autorizante si la puso)
-function evaluarFinal(l){return l.pedido_aut!=null?P.propLinea(pp(l),{...(l.surt||{}),pedido:Number(l.pedido_aut)},{conBO:conBO()}):evaluar(l);}
+function evaluarFinal(l){return l.pedido_aut!=null?conProy(P.propLinea(pp(l),{...(l.surt||{}),pedido:Number(l.pedido_aut)},{conBO:conBO()}),l,l.pedido_aut):evaluar(l);}
 async function bitacoraAut(clave,accion,antes,despues,motivo,comentario,usuario){
   try{await sb.from('plan_propuesta_ajustes').insert({folio:S.actual.folio,clave:Number(clave),accion,antes,despues,motivo:motivo||null,comentario:comentario||null,usuario:usuario||null});}catch(e){}}
 async function ajustarAut(clave,val){
@@ -587,7 +629,7 @@ function pintarFolio(){
     return '<tr data-k="'+l.clave+'"'+(ed&&!l.surt?' class="pend" style="background:#fdeaea"':faltaMotivo(l)&&ed?' class="pend" style="background:#fffaf0"':'')+'><td><b>'+l.clave+'</b>'+(ed?'<br><a class="lk" style="font-size:11px;font-weight:400" onclick="quitarClave('+l.clave+')">quitar</a>':'')+(l.agregada_aut?'<div class="chip" style="background:#ede9fe;color:#5b21b6;font-size:10px;margin-top:3px">➕ agregada por autorizante</div>'+(MR?'<br><a class="lk" style="font-size:11px;font-weight:400" onclick="quitarAgregada('+l.clave+')">quitar</a>':''):'')+'</td><td class="desc">'+esc(p.n)+'<div class="badge">'+esc(p.m||'')+'</div></td><td>'+(oriDe(l.clave)?'<span class="chip s-SIN">🚛 '+esc(oriDe(l.clave))+'</span>':'<span class="mut">—</span>')+'</td><td>'+provCeldaT(l.clave,tp,p.dual)+'</td><td>'+estFolio(p)+histChip(p)+(tp&&!p.dual?'<div class="chip s-ROJO" style="margin-top:3px" title="La clave no tiene datos de compra nacional e importación: se calcula con la hoja Detalle. Dala de alta en Admin y usa «Actualizar al cálculo».">sin datos nac./imp.</div>':'')+'</td>'
       +'<td class="num">'+exRG(p)+'</td><td class="num">'+(tp?boTxt(q):nf(p.bo))+'</td>'+(tp?'<td class="num">'+stkTxt(p.dual)+'</td>':'')+'<td class="num">'+nf(p.A,1)+'</td><td class="num">'+nf(p.P,1)+'</td><td class="num">'+nf(q.lt,1)+(tp&&q.lt!==q.lt0?'<div class="badge" title="Hoja Detalle">det. '+nf(q.lt0,1)+'</div>':'')+'</td><td class="num">'+nf(q.pm,1)+(tp&&q.pm!==q.pm0?'<div class="badge" title="Hoja Detalle">det. '+nf(q.pm0,1)+'</div>':'')+'</td><td class="num">'+nf(e.sA)+'</td><td class="num">'+nf(e.sP)+'</td><td style="min-width:160px;max-width:200px;white-space:normal;line-height:1.3">'+rec+'<div style="font-size:10.5px;color:var(--tx2)">'+esc(e.br?e.br.por:'')+'</div></td>'
       +'<td class="num"><b>'+nf(l.pedido)+'</b>'+(l.pedido_aut!=null&&l.pedido_aut!==l.pedido?'<div style="color:var(--ok)">aut. '+nf(l.pedido_aut)+'</div>':'')+'</td><td class="num">'+nf(s.anteo,1)+'</td><td class="num">'+nf(s.pron,1)+'</td><td class="num mut">'+nf(s.redond)+'</td>'
-      +'<td class="num">'+nf(e.mA,1)+'<div class="mut">('+nf(e.lA,1)+')</div></td><td class="num">'+nf(e.mP,1)+'<div class="mut">('+nf(e.lP,1)+')</div></td><td class="num">'+vR+'</td><td class="num mut">'+v+'</td><td>'+semChip(l.semaforo)+'</td>'+(VA?celdasAut(l,MR,opsA):'')+'<td class="av">'+(l.avisos?String(l.avisos).split(' | ').map(a=>'<div>'+esc(a)+'</div>').join(''):'')+'</td><td>'+mot+'</td></tr>';}).join('')||'<tr><td colspan="'+((tp?26:25)+(VA?4:0))+'" class="mut">El folio no tiene claves.</td></tr>';
+      +'<td class="num">'+nf(e.mA,1)+'<div class="mut">('+nf(e.lA,1)+')</div></td><td class="num">'+nf(e.mP,1)+'<div class="mut">('+nf(e.lP,1)+')</div></td><td class="num">'+vR+'</td><td class="num mut">'+v+'</td><td>'+semChip(l.semaforo)+'</td>'+(VA?celdasAut(l,MR,opsA):'')+'<td class="av">'+(l.avisos?String(l.avisos).split(' | ').map(a=>'<div>'+esc(a)+'</div>').join(''):'')+(S.ventasF&&l.surt?'<a href="#" onclick="verProy('+l.clave+');return false" style="font-size:11px">📈 ver mes a mes</a>':'')+'</td><td>'+mot+'</td></tr>';}).join('')||'<tr><td colspan="'+((tp?26:25)+(VA?4:0))+'" class="mut">El folio no tiene claves.</td></tr>';
   pintarFiltros();fijarColumnas();
 }
 async function cambiarBO(v){

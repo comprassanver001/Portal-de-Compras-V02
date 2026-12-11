@@ -1090,7 +1090,8 @@ P.propLinea=(p,s,o)=>{
   const lg=m=>m==null?null:r2(m-lt),lA=lg(mA),lP=lg(mP),lR=lg(mR);
   // Dic-2026 (Fernando): el mínimo para VERDE es el punto medio entre el tiempo de entrega y el objetivo, (objetivo + T. entrega) / 2,
   // para que no quede tanta holgura (antes era 1.4 × T. entrega, el punto de riesgo).
-  const lo=r2((pm+lt)/2),hi=r2(Math.max(pm*P.R.FACT_MAX,lo)),bajo=r2(Math.min(lt*P.R.FACT_ENTRA_RIESGO,pm));
+  // Importaciones (T. entrega muy largo frente al objetivo): el mínimo nunca pasa del objetivo, para que no quede arriba del máximo.
+  const lo=r2(Math.min((pm+lt)/2,pm)),hi=r2(pm*P.R.FACT_MAX),bajo=r2(Math.min(lt*P.R.FACT_ENTRA_RIESGO,pm));
   const inR=m=>m!=null&&m>=lo&&m<=hi,fuera=m=>m!=null&&(m>hi||m<bajo);
   const near=sug=>sug==null?false:sug>0?Math.abs(ped-sug)/sug<=P.R.PROP_TOL:ped<=0;
   const r1=x=>Math.round(x*10)/10,av=[],fN=x=>Math.round(x).toLocaleString('es-MX'),fM=x=>r1(x).toLocaleString('es-MX',{minimumFractionDigits:1,maximumFractionDigits:1});
@@ -1292,6 +1293,56 @@ P.compCanon=(n,lista)=>{const x=P.norm(n);if(!x)return'';if((lista||[]).includes
 P.compradores=async(sb,base)=>{let us=[];try{const{data}=await sb.from('usuarios').select('nombre,tipo,activo');us=(data||[]).filter(u=>P.norm(u.tipo)==='COMPRADOR'&&u.activo!==false).map(u=>P.norm(u.nombre));}catch(e){}
   const out=[...new Set(base||[])];us.forEach(u=>{if(!out.some(c=>P.mismoComp(c,u)))out.push(u);});
   return out.filter(x=>x&&x!=='PRODUCCION'&&x!=='ADMIN').sort((a,b)=>a.localeCompare(b,'es'));};
+
+// ── Proyección a futuro de una clave (dic-2026) ──
+// Simula día por día el inventario del CEDI desde hoy: existencia + llegadas de OCs abiertas (fecha compromiso o fecha OC +
+// tiempo de entrega; si ya pasó, se supone que llega en 7 días) + el pedido de esta propuesta (llega en hoy + T. entrega),
+// menos la venta esperada. La venta de cada mes = base recomendada × índice de temporada (venta de ese mes el año pasado
+// contra el promedio de los meses proyectados del año pasado, acotado entre 0.4 y 2.5). Sin historial suficiente o venta
+// intermitente → índice 1 (venta pareja).
+// ventas = {'AAAA-MM': venta SANVER}, ocs = [{cant, fecha:'AAAA-MM-DD'}], hoy = 'AAAA-MM-DD'
+P.R.PROY_IDX_MIN=0.4;P.R.PROY_IDX_MAX=2.5;P.R.PROY_ATRASO_DIAS=7;
+P.proyeccion=(p,ventas,ped,hoy,ocs,conBO)=>{
+  const br=P.baseRec(p),D=br.c>0?br.c:0,lt=Number(p.lt)||0,pm=Number(p.pm)||0;
+  if(!(D>0)||!hoy)return null;
+  const H=Math.min(24,Math.max(6,Math.ceil(lt+pm)+2)),d0=new Date(hoy+'T12:00:00'),DIA=864e5;
+  const mesDe=d=>d.toISOString().slice(0,7),mesMenos=(m,k)=>{const[y,mm]=m.split('-').map(Number);const t=new Date(y,mm-1-k,15);return t.getFullYear()+'-'+String(t.getMonth()+1).padStart(2,'0');};
+  const meses=[];for(let i=0;i<=H;i++){const t=new Date(d0.getFullYear(),d0.getMonth()+i,15);meses.push(mesDe(t));}
+  // índice de temporada
+  const ly=meses.map(m=>Number((ventas||{})[mesMenos(m,12)])||0),pos=ly.filter(v=>v>0);
+  const intermit=br.b==='INTER',prom=pos.length?ly.reduce((a,b)=>a+b,0)/ly.length:0;
+  const usaIdx=!intermit&&prom>0&&pos.length>=Math.ceil(ly.length*0.6);
+  const idx={};meses.forEach((m,i)=>{idx[m]=usaIdx?Math.min(P.R.PROY_IDX_MAX,Math.max(P.R.PROY_IDX_MIN,ly[i]/prom)):1;});
+  // llegadas
+  const lleg=[];const fArr=Math.round(lt*30);
+  let boOC=0;(ocs||[]).forEach(o=>{if(!(o.cant>0))return;let dd=o.fecha?Math.round((new Date(o.fecha+'T12:00:00')-d0)/DIA):Math.round(fArr/2);if(dd<P.R.PROY_ATRASO_DIAS)dd=P.R.PROY_ATRASO_DIAS;lleg.push({d:dd,q:o.cant,t:'OC'});boOC+=o.cant;});
+  const bo=conBO===false?0:(Number(p.bo)||0);
+  if(conBO!==false&&bo>boOC+0.5)lleg.push({d:Math.max(P.R.PROY_ATRASO_DIAS,Math.round(fArr/2)),q:bo-boOC,t:'BO sin fecha'});
+  if(conBO===false){for(let i=lleg.length-1;i>=0;i--)if(lleg[i].t==='OC')lleg.splice(i,1);}
+  if(ped>0)lleg.push({d:fArr,q:ped,t:'PEDIDO'});
+  // simulación diaria
+  const dias=H*30;let inv=Number(p.ex)||0,agota=null,invLleg=null,minDesp=Infinity,agotaDesp=null;const tabla={};
+  const vDia=d=>{const t=new Date(d0.getTime()+d*DIA),dm=new Date(t.getFullYear(),t.getMonth()+1,0).getDate();return D*(idx[mesDe(t)]||1)/dm;};
+  for(let d=0;d<dias;d++){
+    const t=new Date(d0.getTime()+d*DIA),m=mesDe(t),r=tabla[m]||(tabla[m]={mes:m,ini:inv,ent:0,ven:0,fin:0,idx:idx[m]||1});
+    lleg.forEach(x=>{if(x.d===d){inv+=x.q;r.ent+=x.q;}});
+    if(d===fArr)invLleg=inv;
+    const v=vDia(d);inv-=v;r.ven+=v;r.fin=inv;
+    if(inv<=0&&agota==null&&d<fArr)agota=d;
+    if(d>=fArr){if(inv<minDesp)minDesp=inv;if(inv<=0&&agotaDesp==null)agotaDesp=d;}
+  }
+  // cobertura al llegar: meses que alcanza lo que hay al llegar con la venta esperada de los meses siguientes
+  let cob=0;if(invLleg!=null){let x=invLleg,d=fArr;while(x>0&&d<fArr+720){x-=vDia(d);d++;}cob=Math.round((d-fArr)/30*10)/10;}
+  // Mismo rango que el semáforo: mínimo (objetivo + T. entrega)/2 sin pasar del objetivo, máximo 1.4 × objetivo
+  const hi=pm*P.R.FACT_MAX,lo=Math.min((pm+lt)/2,pm),fF=d=>new Date(d0.getTime()+d*DIA).toISOString().slice(0,10),r1=x=>Math.round(x*10)/10;
+  let res,txt;
+  if(agota!=null){res='AGOTA';txt='se agota el '+fF(agota)+', antes de que llegue el pedido ('+fF(fArr)+')';}
+  else if(cob<lo){res='CORTO';txt='al llegar alcanza para '+cob+' meses, abajo del mínimo ('+r1(lo)+')'+(agotaDesp?': se agotaría el '+fF(agotaDesp):'');}
+  else if(cob>hi){res='SOBRE';txt='al llegar alcanza para '+cob+' meses, arriba del máximo ('+r1(hi)+')';}
+  else{res='OK';txt='al llegar alcanza para '+cob+' meses (rango '+r1(lo)+' a '+r1(hi)+')';}
+  return{res,txt,cob,llega:fF(fArr),agota:agota!=null?fF(agota):null,agotaDesp:agotaDesp!=null?fF(agotaDesp):null,temporada:usaIdx,
+    meses:meses.filter(m=>tabla[m]).map(m=>{const r=tabla[m];return{mes:m,ini:Math.round(r.ini),ent:Math.round(r.ent),ven:Math.round(r.ven),fin:Math.round(r.fin),idx:Math.round(r.idx*100)/100};}),lleg};
+};
 
 /*PARSE-END*/
 if(typeof window!=='undefined')window.P=P;   // para páginas que preguntan por window.P (Estatus Back Orders)
