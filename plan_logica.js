@@ -1031,7 +1031,9 @@ P.leerSurtimiento=aoa=>{
   const faltan=[['pron','Pron'],['anteo','Anteo']].filter(([k])=>best.idx[k]==null).map(([,t])=>t);
   const m=new Map();const v=(r,k)=>best.idx[k]==null?null:P.num(r[best.idx[k]]);
   for(let i=best.fila+1;i<aoa.length;i++){const r=aoa[i]||[];const c=P.clave(r[best.idx.id]);if(c==null)continue;
-    m.set(c,{clave:c,pedido:v(r,'pedido'),pron:v(r,'pron'),anteo:v(r,'anteo'),redond:v(r,'redond'),te:v(r,'te'),pmax:v(r,'pmax'),exist:v(r,'exist'),bo:v(r,'bo'),existMF:v(r,'existMF'),inversion:v(r,'inversion')});}
+    // Dic-2026 (Fernando): lo que se compra es el PEDIDO REDONDEADO; si viene vacío, el pedido. pedidoSurt = pedido sin redondear (referencia)
+    const pS=v(r,'pedido'),rd=v(r,'redond');
+    m.set(c,{clave:c,pedido:rd!=null?rd:pS,pedidoSurt:pS,pron:v(r,'pron'),anteo:v(r,'anteo'),redond:rd,te:v(r,'te'),pmax:v(r,'pmax'),exist:v(r,'exist'),bo:v(r,'bo'),existMF:v(r,'existMF'),inversion:v(r,'inversion')});}
   return{filas:[...m.values()],faltan,repetidas:0};
 };
 // Base recomendada para comprar, según el historial de la clave.
@@ -1086,7 +1088,9 @@ P.propLinea=(p,s,o)=>{
   const mA=mes(p.A),mP=mes(p.P),mR=mes(br.c);
   // El rango se mide AL LLEGAR la mercancía: meses − T. entrega (como "Inventario menos T.E." de surtimiento).
   const lg=m=>m==null?null:r2(m-lt),lA=lg(mA),lP=lg(mP),lR=lg(mR);
-  const lo=r2(Math.min(lt*P.R.FACT_ENTREGA,pm)),hi=r2(pm*P.R.FACT_MAX),bajo=r2(Math.min(lt*P.R.FACT_ENTRA_RIESGO,pm));
+  // Dic-2026 (Fernando): el mínimo para VERDE es el punto medio entre el tiempo de entrega y el objetivo, (objetivo + T. entrega) / 2,
+  // para que no quede tanta holgura (antes era 1.4 × T. entrega, el punto de riesgo).
+  const lo=r2((pm+lt)/2),hi=r2(Math.max(pm*P.R.FACT_MAX,lo)),bajo=r2(Math.min(lt*P.R.FACT_ENTRA_RIESGO,pm));
   const inR=m=>m!=null&&m>=lo&&m<=hi,fuera=m=>m!=null&&(m>hi||m<bajo);
   const near=sug=>sug==null?false:sug>0?Math.abs(ped-sug)/sug<=P.R.PROP_TOL:ped<=0;
   const r1=x=>Math.round(x*10)/10,av=[],fN=x=>Math.round(x).toLocaleString('es-MX'),fM=x=>r1(x).toLocaleString('es-MX',{minimumFractionDigits:1,maximumFractionDigits:1});
