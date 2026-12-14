@@ -201,6 +201,22 @@
       var m=out.get(x.clave)||out.set(x.clave,{}).get(x.clave);m[ym]=Math.round(((m[ym]||0)+x.cantidad*f)*10000)/10000;n++;});
     return{porClave:out,meses:Object.keys(meses).sort(),lineas:n,sinEncabezado:sinEnc};
   };
+  // ── Plantilla de venta diaria SANVER: una fila por clave y una columna por día (o el formato anterior FECHA, CLAVE, CANTIDAD) ──
+  // hs = [{nombre, aoa}] · regresa null si el archivo no es esta plantilla
+  C.fechaSerial=function(x){if(x instanceof Date)return new Date(x.getTime()-x.getTimezoneOffset()*6e4).toISOString().slice(0,10);
+    if(typeof x==='number'&&x>40000&&x<60000)return new Date(Math.round((x-25569)*864e5)).toISOString().slice(0,10);return null;};
+  C.leerVentaDiaria=function(hs){
+    var NN=function(v){return P.norm(String(v==null?'':v)).replace(/[_ ]/g,'');};
+    for(var t=0;t<hs.length;t++){var a=hs[t].aoa;
+      for(var i=0;i<Math.min(10,a.length);i++){var r=a[i]||[],ic=-1;for(var j=0;j<r.length;j++)if(/^(CLAVE|IDARTICULO)$/.test(NN(r[j]))){ic=j;break;}if(ic<0)continue;
+        var cols=[];for(var j2=ic+1;j2<r.length;j2++){var d=C.fechaSerial(r[j2]);if(d)cols.push([j2,d]);}
+        if(cols.length<2)continue;
+        var dias=new Map(),n=0,mal=0;
+        for(var k=i+1;k<a.length;k++){var x=a[k];if(!x)continue;var c=P.clave(x[ic]);if(!c){if(x[ic]!==''&&x[ic]!=null)mal++;continue;}
+          for(var q=0;q<cols.length;q++){var v=P.num(x[cols[q][0]]);if(!v||v<=0)continue;var m=dias.get(c);if(!m)dias.set(c,m=new Map());m.set(cols[q][1],(m.get(cols[q][1])||0)+v);n++;}}
+        return{dias:dias,n:n,mal:mal,hoja:hs[t].nombre,desde:cols[0][1],hasta:cols[cols.length-1][1],nDias:cols.length};}}
+    return null;
+  };
   // ── Exclusiones vigentes en una fecha ──
   C.vigentes=function(cfg,fecha){
     return(cfg.exclusiones||[]).filter(function(x){return x&&x.valor!=null&&String(x.valor).trim()!==''&&(!x.desde||x.desde<=fecha)&&(!x.hasta||x.hasta>=fecha);});

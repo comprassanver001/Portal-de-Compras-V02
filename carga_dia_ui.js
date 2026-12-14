@@ -19,7 +19,7 @@
     {rep:'Base producción',donde:'Se arrastra arriba (archivo con la hoja «Base produccion»)',frec:'cuando cambie (cada 1 o 2 meses)',cubre:'Insumos de cada producto que fabrica SANVER',q:function(){return sb.from('plan_config').select('actualizado_en').eq('id','base_produccion').limit(1);},k:'actualizado_en'},
     {rep:'Informacion_de_empaques (INNER / MASTER)',donde:'Abajo: «Empaques INNER / MASTER»',frec:'cuando cambie',cubre:'Empaques para redondear la propuesta',q:function(){return sb.from('plan_empaques').select('actualizado_en').order('actualizado_en',{ascending:false}).limit(1);},k:'actualizado_en'},
     {rep:'Claves sustituidas',donde:'Abajo: «Claves sustituidas»',frec:'cuando cambie la lista',cubre:'Clave vigente que suma la venta de sus claves anteriores',q:function(){return sb.from('plan_sustituciones').select('cargado_en').order('cargado_en',{ascending:false}).limit(1);},k:'cargado_en'},
-    {rep:'Plantilla de venta diaria SANVER (mayoreo y distribución)',frec:'mensual',cubre:'Picos de venta y ritmo diario del pronóstico del laboratorio (el cálculo diario del portal no la usa)',q:function(){return sb.from('lab_venta_dia_mes').select('cargado_en').order('cargado_en',{ascending:false}).limit(1);},k:'cargado_en',donde:'Se carga en el Laboratorio → «Venta diaria»'}
+    {rep:'Plantilla de venta diaria SANVER (mayoreo y distribución)',frec:'mensual',cubre:'Picos de venta y ritmo diario del pronóstico del laboratorio (el cálculo diario del portal no la usa)',q:function(){return sb.from('lab_venta_dia_mes').select('cargado_en').order('cargado_en',{ascending:false}).limit(1);},k:'cargado_en',donde:'Arrástrala a la zona de Cargas diarias (una fila por clave y una columna por día)'}
   ];
 
   // ── Pantalla ──
@@ -183,12 +183,11 @@
           if(bp&&bp.length){n++;CD.D.baseProd=bp;var rb=await sb.from('lab_carga_archivo').upsert({tipo:'base_prod',nombre:f.name,filas:bp.length,datos:bp,cargado_en:new Date().toISOString()},{onConflict:'tipo'});
             if(!rb.error)CD.guard.base_prod={filas:bp.length,cargado_en:new Date().toISOString()};
             log.msg('   ✓ Base producción: '+F(new Set(bp.map(function(x){return x[0];})).size)+' productos'+(rb.error?' (no se guardó para los siguientes días: '+rb.error.message+')':' · guardada: se usa hasta que subas otra'));}}
+        if(!n){var vdia=C.leerVentaDiaria(hs);if(vdia){n++;await cargarVentaDiaria(vdia,f.name,log);continue;}}
         if(!n){var dest=destinoPeriodico(f.name,nombres);
           if(dest){var inp=$(dest[0]);try{var dt=new DataTransfer();dt.items.add(f);inp.files=dt.files;}catch(e){}
             var card=inp.closest('.card');if(card){card.style.outline='3px solid #f5a623';card.style.outlineOffset='2px';setTimeout(function(){card.style.outline='';},15000);}
             log.msg('   ➜ Es «'+dest[1]+'»: lo dejé puesto en su tarjeta de Cargas periódicas (marcada en naranja); presiona su botón para cargarlo. En el ambiente de prueba esas tarjetas no guardan: se usa lo cargado en producción.','w');}
-          else if(/VENTA.?DIARIA/.test(P.norm(f.name))||hs.some(function(x){return x.aoa.slice(0,10).some(function(r){var i=(r||[]).findIndex(function(v){return P.norm(String(v||''))==='CLAVE';});return i>=0&&(r||[]).slice(i+1,i+4).filter(function(v){return v instanceof Date||typeof v==='number'&&v>40000&&v<60000;}).length>=2;});}))
-            log.msg('   ➜ Es la «Plantilla de venta diaria»: esa se carga en el Laboratorio, tarjeta «Venta diaria (para detectar picos)». (página lab.html del portal de prueba). El cálculo del día no la usa.','w');
           else log.msg('   ⚠️ No reconocí ninguno de los reportes en este archivo (revisa que sea el reporte tal como sale del sistema).','w');}}
       catch(e){log.msg('   ❌ '+(e.message||e),'e');}}
     var fs=DIARIOS.map(function(id){return CD.arch[id]&&CD.arch[id].fecha;}).filter(Boolean).sort();
@@ -197,6 +196,28 @@
     var falta=['rp0308','rp0123','rp0116'].filter(function(id){return!CD.arch[id];});
     log.msg(falta.length?'Faltan: '+falta.map(function(id){return C.tipo(id).reporte;}).join(', ')+'.':'✓ Ya están los reportes diarios. Revisa la fecha del corte y presiona «Procesar y comparar».');
   };
+  // Plantilla de venta diaria SANVER: busca los días pico por clave y mes y guarda el resumen (lab_venta_dia_mes) que usa el pronóstico
+  function cargarScript(src){return new Promise(function(ok,mal){var s=document.createElement('script');s.src=src;s.onload=ok;s.onerror=function(){mal(new Error('No pude cargar '+src));};document.head.appendChild(s);});}
+  async function todoSel(fn){var out=[],i=0;for(;;){var r=await fn().range(i,i+999);if(r.error)throw r.error;out=out.concat(r.data||[]);if(!r.data||r.data.length<1000)return out;i+=1000;}}
+  async function cargarVentaDiaria(v,nombre,log){
+    log.msg('   ✓ Plantilla de venta diaria SANVER (hoja '+v.hoja+'): '+F(v.dias.size)+' claves con venta · '+F(v.nDias)+' días, del '+v.desde+' al '+v.hasta+(v.mal?' · '+F(v.mal)+' filas sin clave válida':''));
+    if(!v.n){log.msg('   ⚠️ No trae ventas.','w');return;}
+    try{
+      if(!window.LAB)await cargarScript('lab_motor.js?v=20261201a');
+      log.msg('   Buscando días pico (puede tardar uno o dos minutos)…');await pausa();
+      var ed=new Map();try{(await todoSel(function(){return sb.from('plan_compras_ed').select('clave,mes,cantidad').order('clave').order('mes');})).forEach(function(r){var k=Number(r.clave);if(!ed.has(k))ed.set(k,{});ed.get(k)[String(r.mes).slice(0,7)]=Number(r.cantidad)||0;});}catch(e){}
+      var fm=new Map();try{(await todoSel(function(){return sb.from('lab_familias').select('clave,subsubgrupo').order('clave');})).forEach(function(r){fm.set(Number(r.clave),r.subsubgrupo);});}catch(e){}
+      var res=LAB.diario(v.dias,LAB.params({}),ed.size?ed:null);
+      res=LAB.diarioFamilia(res,function(c){return fm.get(c)||null;});
+      var reg=[],ahora=new Date().toISOString(),q=quien()||null,edTot=0;
+      res.forEach(function(R,c){if(R.edQuitada)edTot+=R.edQuitada;R.forEach(function(r,mes){reg.push({clave:c,mes:mes,venta:Math.round(r.venta*100)/100,pico:Math.round(r.pico*100)/100,dias_venta:r.dv,dias_pico:r.dp,alerta:r.alerta,cargado_por:q,cargado_en:ahora});});});
+      for(var i=0;i<reg.length;i+=500){var r=await sb.from('lab_venta_dia_mes').upsert(reg.slice(i,i+500),{onConflict:'clave,mes'});if(r.error)throw new Error(r.error.message);if(i%5000===0)await pausa();}
+      var meses=new Set(reg.map(function(x){return x.mes;}));
+      log.msg('   💾 Guardada: '+F(reg.length)+' meses de '+F(res.size)+' claves ('+[...meses].sort().join(', ')+') · '+F(reg.filter(function(x){return x.pico>0;}).length)+' con pico'+(edTot>0?' · entrega directa restada: '+F(Math.round(edTot)):'')+'. Cada carga reemplaza solo los meses que trae.');
+      try{await sb.from('lab_bitacora').insert({usuario:q,accion:'CARGAR_VENTA_DIARIA',detalle:{archivo:nombre,claves:res.size,meses:[...meses].sort()}});}catch(e){}
+      CD.guard.ventadia={cargado_en:ahora};
+    }catch(e){log.msg('   ❌ No se guardó la venta diaria: '+(e.message||e),'e');}
+  }
   async function guardarPeriodico(id,d,nombre,fecha,log){
     var rows=C.compactar(id,d);
     var r=await sb.from('lab_carga_archivo').upsert({tipo:id,nombre:nombre,fecha_reporte:fecha,filas:rows.length,datos:rows,cargado_por:quien()||null,cargado_en:new Date().toISOString()},{onConflict:'tipo'});
