@@ -187,6 +187,8 @@
           if(dest){var inp=$(dest[0]);try{var dt=new DataTransfer();dt.items.add(f);inp.files=dt.files;}catch(e){}
             var card=inp.closest('.card');if(card){card.style.outline='3px solid #f5a623';card.style.outlineOffset='2px';setTimeout(function(){card.style.outline='';},15000);}
             log.msg('   ➜ Es «'+dest[1]+'»: lo dejé puesto en su tarjeta de Cargas periódicas (marcada en naranja); presiona su botón para cargarlo. En el ambiente de prueba esas tarjetas no guardan: se usa lo cargado en producción.','w');}
+          else if(/VENTA.?DIARIA/.test(P.norm(f.name))||hs.some(function(x){return x.aoa.slice(0,10).some(function(r){var i=(r||[]).findIndex(function(v){return P.norm(String(v||''))==='CLAVE';});return i>=0&&(r||[]).slice(i+1,i+4).filter(function(v){return v instanceof Date||typeof v==='number'&&v>40000&&v<60000;}).length>=2;});}))
+            log.msg('   ➜ Es la «Plantilla de venta diaria»: esa se carga en el Laboratorio, tarjeta «Venta diaria (para detectar picos)». (página lab.html del portal de prueba). El cálculo del día no la usa.','w');
           else log.msg('   ⚠️ No reconocí ninguno de los reportes en este archivo (revisa que sea el reporte tal como sale del sistema).','w');}}
       catch(e){log.msg('   ❌ '+(e.message||e),'e');}}
     var fs=DIARIOS.map(function(id){return CD.arch[id]&&CD.arch[id].fecha;}).filter(Boolean).sort();
