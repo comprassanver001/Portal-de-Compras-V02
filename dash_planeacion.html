@@ -10,7 +10,7 @@
 <script src="plan_logica.js?v=20261211b" charset="utf-8"></script>
 <script src="lab_bo.js?v=20261125b" charset="utf-8"></script>
 <script src="lab_mayoreo.js?v=20261126b" charset="utf-8"></script>
-<script src="lab_aplicar.js?v=20261208a" charset="utf-8"></script>
+<script src="lab_aplicar.js?v=20261215a" charset="utf-8"></script>
 <script src="plan_ms.js?v=20261105a" charset="utf-8"></script>
 <script>if(window.self!==window.top)document.documentElement.classList.add('embed');</script>
 <style>
@@ -655,7 +655,15 @@ async function excelDetalle(){await P.uniCargar(sb);
     'Variación pronóstico vs antecedente':tempDe(r).v,'Temporada':P.TEMP_L[tempDe(r).t],'Cambia estatus':cambia(r)?'SÍ':'','Empeora con pronóstico':empeora(r)?'SÍ':'','Demanda portal':r.D,'Base demanda':r.bD,'Meses portal':r.mi,'Estatus portal':r.est,
     'Costo unitario':costoDe(r),'Afectación $ por mes (demanda portal)':impDe(r,'D'),'Objetivo (meses)':r.pm,'T. entrega (meses)':r.lt,'N meses':r.N,'Propuesta antecedente':r.sA,'Propuesta pronóstico':r.sP,'Propuesta portal':r.s,'Propuesta con empaque':r.sE,'Empaque':r.eT,
     'Existencia MF':r.mfI,'Número base MF':r.mfB??'','Falta por distribuir':r.mfFalta??'','Demanda MF':r.mfD,'Meses MF':r.mfM,'Revisar con gerencia':r.mfF?'SÍ':'','Excedente MF':r.mfX,'Notas':r.nt}));
-  descargarXLSX([[out,'Detalle por clave']],'Detalle_claves_'+S.fecha);
+  // Ambiente de pruebas: segunda hoja con el detalle por sucursal (venta, número base, existencia y meses de inventario de cada tienda)
+  const hojas=[[out,'Detalle por clave']],bt=document.querySelector('button[onclick="excelDetalle()"]'),t0=bt&&bt.textContent;
+  if(window.LABAPL&&LABAPL.tiendasXls&&rows.length){
+    try{if(bt){bt.disabled=true;bt.textContent='⏳ Sucursales…';}
+      const suc=await LABAPL.tiendasXls(sb,rows,(a,b)=>{if(bt)bt.textContent='⏳ Sucursales '+Math.round(a*100/b)+'%';});
+      hojas.push([suc,'Sucursales']);
+    }catch(e){console.warn('hoja Sucursales',e);hojas.push([[{'Aviso':'No se pudo leer el detalle por sucursal: '+(e.message||e)}],'Sucursales']);}
+    finally{if(bt){bt.disabled=false;bt.textContent=t0;}}}
+  descargarXLSX(hojas,'Detalle_claves_'+S.fecha);
 }
 // Pendiente de las OCs abiertas ya en la unidad de la clave (RP03-08), para los Excel
 function ocXls(r){const ocs=S.ocs[r.c]||[],U=P.ocUni(r,ocs);const sum=k=>{let t=0;ocs.forEach(o=>{if(k==null||!!o[4]===k)t+=P.ocCant(o[1],U);});return Math.round(t*100)/100;};
