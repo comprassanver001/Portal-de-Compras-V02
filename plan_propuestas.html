@@ -261,7 +261,7 @@ async function recargar(){
     for(let i=0;i<abiertos.length;i+=100){(await todo(()=>sb.from('plan_propuesta_lineas').select('folio,clave').in('folio',abiertos.slice(i,i+100)).order('folio').order('clave'))).forEach(l=>S.lineasAbiertas.set(Number(l.clave),l.folio));}
     const cnt=await todo(()=>sb.from('plan_propuesta_lineas').select('folio,clave,semaforo').order('folio').order('clave'));
     S.resumen={};cnt.forEach(l=>{const o=S.resumen[l.folio]||(S.resumen[l.folio]={n:0,VERDE:0,AMARILLO:0,ROJO:0,SIN:0});o.n++;o[l.semaforo&&l.semaforo!=='SIN DATO'?l.semaforo:'SIN']++;(o.claves||(o.claves=[])).push(Number(l.clave));});
-    provsFolios();
+    await cargarProvCongelado();provsFolios();
     $('corte').textContent='Cálculo del portal al '+fF(S.fecha)+' · '+nf(S.byClave.size)+' claves. Al crear un folio se congela este cálculo.';
     pintarLista();if(S.actual)await abrirFolio(S.actual.folio);
   }catch(e){$('lista').innerHTML='<tr><td colspan="9" style="color:var(--err)">❌ '+esc(e.message||e)+(String(e.message||'').includes('plan_propuesta')?' · ¿Ya corriste plan_tablas_9.sql?':'')+'</td></tr>';}
@@ -297,14 +297,25 @@ function pintarMeses(){
   sel.value=[...sel.options].some(o=>o.value===prev)?prev:'ACTUAL';sel.dataset.ok='1';
   return hoy;
 }
+// Proveedor congelado: si el comparativo del folio ya se aprobó, cada clave queda con el proveedor que se aprobó ahí (no cambia con cargas nuevas)
+async function cargarProvCongelado(){S.provCong={};
+  try{const c=sbc();const cs=[];for(let i=0;i<20;i++){const{data,error}=await c.from('cmp_comparativos').select('id,titulo').eq('estatus','APROBADO').ilike('titulo','Propuesta PC-%').order('id').range(i*1000,i*1000+999);if(error)throw error;cs.push(...(data||[]));if(!data||data.length<1000)break;}
+    const fol=new Map();cs.forEach(x=>{const m=/^Propuesta (PC-[\w-]+)/.exec(x.titulo||'');if(m)fol.set(x.id,m[1]);});
+    (S.folios||[]).forEach(f=>{if(f.cmp_id&&cs.some(x=>x.id===f.cmp_id))fol.set(f.cmp_id,f.folio);});
+    const ids=[...fol.keys()];
+    for(let i=0;i<ids.length;i+=100){const{data,error}=await c.from('cmp_asignaciones').select('clave,proveedor,comparativo_id').in('comparativo_id',ids.slice(i,i+100)).limit(10000);if(error)throw error;
+      (data||[]).forEach(a=>{const f=fol.get(a.comparativo_id);if(f&&P.provValido(a.proveedor))(S.provCong[f]||(S.provCong[f]=new Map())).set(Number(a.clave),String(a.proveedor).trim());});}
+  }catch(e){console.warn('proveedor congelado',e);}}
 // Proveedor(es) de cada folio: el de cada clave (el de nacional / importación si el folio es de ese tipo), con cuántas claves trae cada uno
 function provsFolios(){S.provFolio={};
   (S.folios||[]).forEach(f=>{const r=(S.resumen||{})[f.folio];if(!r||!r.claves)return;const m=new Map();
-    r.claves.forEach(k=>{const p=(f.tipo_compra&&provTipo(k,f.tipo_compra))||provNom(k)||'(sin proveedor)';m.set(p,(m.get(p)||0)+1);});
+    const cg=(S.provCong||{})[f.folio];
+    r.claves.forEach(k=>{const p=(cg&&cg.get(k))||(f.tipo_compra&&provTipo(k,f.tipo_compra))||provNom(k)||'(sin proveedor)';m.set(p,(m.get(p)||0)+1);});
     S.provFolio[f.folio]=[...m.entries()].sort((a,b)=>(a[0]==='(sin proveedor)')-(b[0]==='(sin proveedor)')||b[1]-a[1]||a[0].localeCompare(b[0]));});}
 function provsCelda(folio){const L=(S.provFolio||{})[folio];if(!L||!L.length)return'<span class="mut">—</span>';
-  const tit=esc(L.map(([p,n])=>p+': '+n+' clave'+(n>1?'s':'')).join('\n'));
-  return '<div title="'+tit+'" style="max-width:260px">'+L.slice(0,2).map(([p,n])=>'<div style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">'+(p==='(sin proveedor)'?'<span class="mut">sin proveedor</span>':esc(p))+(L.length>1?' <span class="mut">('+n+')</span>':'')+'</div>').join('')+(L.length>2?'<div class="badge">+'+(L.length-2)+' más</div>':'')+'</div>';}
+  const cg=(S.provCong||{})[folio],nc=cg?cg.size:0,nt=((S.resumen||{})[folio]||{n:0}).n;
+  const tit=esc((nc?'🔒 Proveedor congelado del comparativo aprobado en '+nc+' de '+nt+' claves'+(nc<nt?' (las demás, proveedor vigente hoy)':'')+'\n':'')+L.map(([p,n])=>p+': '+n+' clave'+(n>1?'s':'')).join('\n'));
+  return '<div title="'+tit+'" style="max-width:260px">'+L.slice(0,2).map(([p,n])=>'<div style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">'+(p==='(sin proveedor)'?'<span class="mut">sin proveedor</span>':esc(p))+(L.length>1?' <span class="mut">('+n+')</span>':'')+'</div>').join('')+(L.length>2?'<div class="badge">+'+(L.length-2)+' más</div>':'')+(nc?'<div class="badge" style="color:#166534">🔒 aprobado en comparativo</div>':'')+'</div>';}
 const normQ=t=>String(t||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase();
 function pintarLista(){
   const fc=$('f-comp').value,fe=$('f-est').value,hoy=pintarMeses(),fm=$('f-mes').value;
