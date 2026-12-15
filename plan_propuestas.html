@@ -93,9 +93,11 @@ tr.lin-q td{background:#fbfcff}
       <select id="f-mes" onchange="pintarLista()" title="Mes en que se creó el folio. En «mes actual» también salen los folios abiertos de meses anteriores (borrador, en revisión o regresados)"></select>
       <select id="f-est" onchange="pintarLista()"><option value="ABIERTOS">Abiertos (borrador, en revisión, regresados)</option><option value="">Todos</option><option>BORRADOR</option><option value="EN REVISION">En revisión</option><option>REGRESADO</option><option>AUTORIZADO</option><option>CANCELADO</option></select>
       <button class="sec" onclick="recargar()">↻ Actualizar</button>
+      <input id="f-q" type="search" placeholder="🔎 Buscar folio, comprador o proveedor" style="min-width:250px" oninput="clearTimeout(window._tq);window._tq=setTimeout(pintarLista,250)">
+      <input id="f-clave" type="search" inputmode="numeric" placeholder="Clave" style="width:110px" title="Escribe una clave para ver en qué propuestas se incluyó (busca en todos los meses y estados)" oninput="clearTimeout(window._tq);window._tq=setTimeout(pintarLista,250)">
       <button onclick="abrirNueva()" style="margin-left:auto">➕ Nueva propuesta</button>
     </div>
-    <div class="scroll" style="max-height:34vh;margin-top:10px"><table><thead><tr><th>Folio</th><th>Comprador</th><th>Creado</th><th>Cálculo del</th><th class="num">Claves</th><th>Semáforo</th><th>Estado</th><th>Autorizó</th></tr></thead><tbody id="lista"></tbody></table></div>
+    <div class="scroll" style="max-height:34vh;margin-top:10px"><table><thead><tr><th>Folio</th><th>Comprador</th><th>Proveedor(es)</th><th>Creado</th><th>Cálculo del</th><th class="num">Claves</th><th>Semáforo</th><th>Estado</th><th>Autorizó</th></tr></thead><tbody id="lista"></tbody></table></div><div id="f-nota" class="d" style="margin-top:4px"></div>
     <div class="d" id="corte" style="margin-top:6px"></div>
   </div>
 
@@ -257,11 +259,12 @@ async function recargar(){
     S.folios=await todo(()=>sb.from('plan_propuestas').select('*').order('creado_en',{ascending:false}).order('folio'));
     const abiertos=S.folios.filter(f=>ABIERTOS.includes(f.estado)).map(f=>f.folio);S.lineasAbiertas=new Map();
     for(let i=0;i<abiertos.length;i+=100){(await todo(()=>sb.from('plan_propuesta_lineas').select('folio,clave').in('folio',abiertos.slice(i,i+100)).order('folio').order('clave'))).forEach(l=>S.lineasAbiertas.set(Number(l.clave),l.folio));}
-    const cnt=await todo(()=>sb.from('plan_propuesta_lineas').select('folio,semaforo').order('folio').order('clave'));
-    S.resumen={};cnt.forEach(l=>{const o=S.resumen[l.folio]||(S.resumen[l.folio]={n:0,VERDE:0,AMARILLO:0,ROJO:0,SIN:0});o.n++;o[l.semaforo&&l.semaforo!=='SIN DATO'?l.semaforo:'SIN']++;});
+    const cnt=await todo(()=>sb.from('plan_propuesta_lineas').select('folio,clave,semaforo').order('folio').order('clave'));
+    S.resumen={};cnt.forEach(l=>{const o=S.resumen[l.folio]||(S.resumen[l.folio]={n:0,VERDE:0,AMARILLO:0,ROJO:0,SIN:0});o.n++;o[l.semaforo&&l.semaforo!=='SIN DATO'?l.semaforo:'SIN']++;(o.claves||(o.claves=[])).push(Number(l.clave));});
+    provsFolios();
     $('corte').textContent='Cálculo del portal al '+fF(S.fecha)+' · '+nf(S.byClave.size)+' claves. Al crear un folio se congela este cálculo.';
     pintarLista();if(S.actual)await abrirFolio(S.actual.folio);
-  }catch(e){$('lista').innerHTML='<tr><td colspan="8" style="color:var(--err)">❌ '+esc(e.message||e)+(String(e.message||'').includes('plan_propuesta')?' · ¿Ya corriste plan_tablas_9.sql?':'')+'</td></tr>';}
+  }catch(e){$('lista').innerHTML='<tr><td colspan="9" style="color:var(--err)">❌ '+esc(e.message||e)+(String(e.message||'').includes('plan_propuesta')?' · ¿Ya corriste plan_tablas_9.sql?':'')+'</td></tr>';}
 }
 // ── Compra nacional e importación (plan_tablas_24.sql): parámetros por clave, stock del proveedor nacional y BO por tipo ──
 async function cargarDual(){
@@ -294,14 +297,28 @@ function pintarMeses(){
   sel.value=[...sel.options].some(o=>o.value===prev)?prev:'ACTUAL';sel.dataset.ok='1';
   return hoy;
 }
+// Proveedor(es) de cada folio: el de cada clave (el de nacional / importación si el folio es de ese tipo), con cuántas claves trae cada uno
+function provsFolios(){S.provFolio={};
+  (S.folios||[]).forEach(f=>{const r=(S.resumen||{})[f.folio];if(!r||!r.claves)return;const m=new Map();
+    r.claves.forEach(k=>{const p=(f.tipo_compra&&provTipo(k,f.tipo_compra))||provNom(k)||'(sin proveedor)';m.set(p,(m.get(p)||0)+1);});
+    S.provFolio[f.folio]=[...m.entries()].sort((a,b)=>(a[0]==='(sin proveedor)')-(b[0]==='(sin proveedor)')||b[1]-a[1]||a[0].localeCompare(b[0]));});}
+function provsCelda(folio){const L=(S.provFolio||{})[folio];if(!L||!L.length)return'<span class="mut">—</span>';
+  const tit=esc(L.map(([p,n])=>p+': '+n+' clave'+(n>1?'s':'')).join('\n'));
+  return '<div title="'+tit+'" style="max-width:260px">'+L.slice(0,2).map(([p,n])=>'<div style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">'+(p==='(sin proveedor)'?'<span class="mut">sin proveedor</span>':esc(p))+(L.length>1?' <span class="mut">('+n+')</span>':'')+'</div>').join('')+(L.length>2?'<div class="badge">+'+(L.length-2)+' más</div>':'')+'</div>';}
+const normQ=t=>String(t||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase();
 function pintarLista(){
   const fc=$('f-comp').value,fe=$('f-est').value,hoy=pintarMeses(),fm=$('f-mes').value;
+  const q=normQ(($('f-q')||{}).value).trim(),kc=Number((($('f-clave')||{}).value||'').replace(/\D/g,''))||0;
   const okMes=f=>!fm||(fm==='ACTUAL'?(mesDe(f)===hoy||ABIERTOS.includes(f.estado)):mesDe(f)===fm);
-  const rows=S.folios.filter(f=>(!fc||f.comprador===fc)&&(!fe||(fe==='ABIERTOS'?ABIERTOS.includes(f.estado):f.estado===fe))&&okMes(f));
+  const okQ=f=>!q||q.split(/\s+/).every(w=>normQ(f.folio+' '+f.comprador+' '+((S.provFolio||{})[f.folio]||[]).map(x=>x[0]).join(' ')).includes(w));
+  const tieneK=f=>{const r=(S.resumen||{})[f.folio];return !!(r&&r.claves&&r.claves.includes(kc));};
+  // Con clave: busca en todos los meses y estados (solo respeta el comprador y el buscador)
+  const rows=S.folios.filter(f=>(!fc||f.comprador===fc)&&okQ(f)&&(kc?tieneK(f):(!fe||(fe==='ABIERTOS'?ABIERTOS.includes(f.estado):f.estado===fe))&&okMes(f)));
+  $('f-nota').innerHTML=kc?'Clave <b>'+kc+'</b>: '+(rows.length?'está en <b>'+rows.length+'</b> propuesta'+(rows.length>1?'s':'')+' (todos los meses y estados'+(fc?', de '+esc(fc):'')+').':'no aparece en ninguna propuesta'+(fc?' de '+esc(fc):'')+'.')+' <a class="lk" onclick="$(\'f-clave\').value=\'\';pintarLista()">Quitar</a>':(q?nf(rows.length)+' folio'+(rows.length===1?'':'s')+' con «'+esc(($('f-q')||{}).value)+'».':'');
   $('lista').innerHTML=rows.map(f=>{const r=(S.resumen||{})[f.folio]||{n:0};
-    return '<tr><td><a class="lk" onclick="abrirFolio(\''+f.folio+'\')">'+esc(f.folio)+'</a>'+(f.tipo_compra?' '+P.tipoChip(f.tipo_compra):'')+'</td><td>'+esc(f.comprador)+'</td><td>'+fFH(f.creado_en)+'</td><td>'+fF(f.fecha_calculo)+'</td><td class="num">'+nf(r.n)+'</td><td>'
+    return '<tr><td><a class="lk" onclick="abrirFolio(\''+f.folio+'\')">'+esc(f.folio)+'</a>'+(f.tipo_compra?' '+P.tipoChip(f.tipo_compra):'')+'</td><td>'+esc(f.comprador)+'</td><td>'+provsCelda(f.folio)+'</td><td>'+fFH(f.creado_en)+'</td><td>'+fF(f.fecha_calculo)+'</td><td class="num">'+nf(r.n)+'</td><td>'
       +(r.VERDE?'<span class="chip s-VERDE">'+r.VERDE+'</span> ':'')+(r.AMARILLO?'<span class="chip s-AMARILLO">'+r.AMARILLO+'</span> ':'')+(r.ROJO?'<span class="chip s-ROJO">'+r.ROJO+'</span> ':'')+(r.SIN?'<span class="chip s-SIN">'+r.SIN+' sin surt.</span>':'')
-      +'</td><td>'+estChip(f.estado)+(fm==='ACTUAL'&&mesDe(f)!==hoy?' <span class="chip s-SIN" title="Folio abierto creado en un mes anterior">'+mesTxt(mesDe(f)).slice(0,3)+'</span>':'')+'</td><td class="mut">'+(f.autorizado_por?esc(f.autorizado_por)+' · '+fFH(f.autorizado_en):'')+'</td></tr>';}).join('')||'<tr><td colspan="8" class="mut">No hay folios con estos filtros.</td></tr>';
+      +'</td><td>'+estChip(f.estado)+(fm==='ACTUAL'&&mesDe(f)!==hoy?' <span class="chip s-SIN" title="Folio abierto creado en un mes anterior">'+mesTxt(mesDe(f)).slice(0,3)+'</span>':'')+'</td><td class="mut">'+(f.autorizado_por?esc(f.autorizado_por)+' · '+fFH(f.autorizado_en):'')+'</td></tr>';}).join('')||'<tr><td colspan="9" class="mut">No hay folios con estos filtros.</td></tr>';
 }
 
 // ── Nueva propuesta ──
