@@ -373,7 +373,9 @@ async function run(tipo){
     if(tipo==='dual_baja')await bajarDual(log);
     if(tipo==='stk')await cargaStk(log);
     if(tipo==='stk_baja')await bajarStk(log);
-  }catch(e){log.msg('❌ '+e.message,'e');}
+  }catch(e){const m=String(e.message||e);
+    if(/Ambiente de pruebas: solo lectura/.test(m))log.msg('ℹ️ En el ambiente de prueba esta tarjeta no guarda: la tabla ya existe en producción y aquí se usa lo que está cargado allá. Para actualizarla, cárgala en el portal de producción.','w');
+    else log.msg('❌ '+m,'e');}
   finally{ocupado[tipo]=false;btns.forEach(b=>b.disabled=false);}
 }
 
