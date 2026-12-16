@@ -2013,7 +2013,8 @@ async function procesarExcel(file){
     if(!wsAs)log('⚠️ No se encontró la hoja Asignacion: pedidos propuestos vacíos.');
     if(!wsOt)log('⚠️ No se encontró la hoja OTIF PEDIDOS: indicador OTIF vacío.');
     log('🔎 Leyendo asignaciones manuales de OCs…');
-    const asgOC=await sb.from('oc_compradores').select('folio,comprador');
+    // paginado: la tabla pasa de 1000 asignaciones y Supabase corta cada lectura en 1000
+    let asgOC;try{asgOC={data:await tgPaginar(()=>sb.from('oc_compradores').select('folio,comprador').order('folio'))};}catch(e){asgOC={error:e};log('⚠️ No se pudieron leer las asignaciones manuales: '+e.message);}
     const mapaManual={};if(!asgOC.error&&asgOC.data)asgOC.data.forEach(x=>{mapaManual[String(x.folio).trim()]=x.comprador;});
     log('   '+Object.keys(mapaManual).length+' asignaciones guardadas');
     // Cargar claves restringidas activas para descontarlas de las alarmas
@@ -2178,7 +2179,7 @@ async function cargarAsignacion(){
     return;
   }
   const[a,u]=await Promise.all([
-    sb.from('oc_compradores').select('folio,comprador,origen'),
+    tgPaginar(()=>sb.from('oc_compradores').select('folio,comprador,origen').order('folio')).then(d=>({data:d}),e=>({error:e})),
     sb.from('usuarios').select('nombre').eq('tipo','comprador').order('nombre')
   ]);
   if(a.error){box.innerHTML='<p style="color:#c0392b">'+a.error.message+'</p>';return;}
@@ -2272,8 +2273,8 @@ async function guardarAsignacion(folio,comp,el){
     if(el)el.style.borderColor='#4a7c59';
     msg.style.color='#4a7c59';msg.textContent='✓ Folio '+folio+' asignado a '+comp+'. Se aplicará en la próxima carga del Excel.';
   }
-  const sin=ASG.pend.filter(r=>r.comprador==='SIN ASIGNAR'&&!ASG.mapa[r.folio]).length;
-  document.getElementById('asg-info').textContent=ASG.pend.length+' pendientes · '+sin+' sin asignar';
+  // vuelve a pintar: con «Solo sin asignar» el folio asignado sale de la lista (se conserva el scroll)
+  const cont=document.getElementById('asg-tabla'),sc=cont&&cont.querySelector('.mtx')&&cont.scrollTop;renderAsignacion();if(cont&&sc)cont.scrollTop=sc;
 }
 async function revertirAsignacion(folio){
   const msg=document.getElementById('asg-msg');

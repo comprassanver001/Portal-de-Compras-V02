@@ -554,8 +554,8 @@ function resolverComprador(o){
 async function cargarMapaManualOC(){
   try{
     const sb=window.sbGet();
-    const{data,error}=await sb.from('oc_compradores').select('folio,comprador');
-    if(error)throw error;
+    // paginado: la tabla pasa de 1000 asignaciones y Supabase corta cada lectura en 1000
+    let data=[];for(let i=0;;i+=1000){const r=await sb.from('oc_compradores').select('folio,comprador').order('folio').range(i,i+999);if(r.error)throw r.error;data=data.concat(r.data||[]);if(!r.data||r.data.length<1000)break;}
     mapaManualOC={};
     (data||[]).forEach(r=>{ if(r.folio!=null) mapaManualOC[String(r.folio).trim()]=r.comprador; });
     return true;
