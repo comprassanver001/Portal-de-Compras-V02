@@ -1031,9 +1031,9 @@ P.leerSurtimiento=aoa=>{
   const faltan=[['pron','Pron'],['anteo','Anteo']].filter(([k])=>best.idx[k]==null).map(([,t])=>t);
   const m=new Map();const v=(r,k)=>best.idx[k]==null?null:P.num(r[best.idx[k]]);
   for(let i=best.fila+1;i<aoa.length;i++){const r=aoa[i]||[];const c=P.clave(r[best.idx.id]);if(c==null)continue;
-    // Dic-2026 (Fernando): lo que se compra es el PEDIDO REDONDEADO; si viene vacío, el pedido. pedidoSurt = pedido sin redondear (referencia)
+    // 16-dic-2026 (Fernando): lo que se compra es SIEMPRE el Pedido de la plantilla (el redondeado puede bajar, p. ej. 5→4). redond queda solo de referencia
     const pS=v(r,'pedido'),rd=v(r,'redond');
-    m.set(c,{clave:c,pedido:rd!=null?rd:pS,pedidoSurt:pS,pron:v(r,'pron'),anteo:v(r,'anteo'),redond:rd,te:v(r,'te'),pmax:v(r,'pmax'),exist:v(r,'exist'),bo:v(r,'bo'),existMF:v(r,'existMF'),inversion:v(r,'inversion')});}
+    m.set(c,{clave:c,pedido:pS,pedidoSurt:pS,pron:v(r,'pron'),anteo:v(r,'anteo'),redond:rd,te:v(r,'te'),pmax:v(r,'pmax'),exist:v(r,'exist'),bo:v(r,'bo'),existMF:v(r,'existMF'),inversion:v(r,'inversion')});}
   return{filas:[...m.values()],faltan,repetidas:0};
 };
 // Base recomendada para comprar, según el historial de la clave.
