@@ -377,9 +377,37 @@ async function run(tipo){
   finally{ocupado[tipo]=false;btns.forEach(b=>b.disabled=false);}
 }
 
+// ── Detalle por sucursal para el Laboratorio (tablas lab_red, lab_red_inv, lab_red_meta) ──
+// Se guarda al cargar aquí la plantilla de ventas y las existencias MF, para no subir los mismos archivos otra vez en el Laboratorio.
+// Usa el motor del laboratorio (lab_motor.js del portal de pruebas); si no se puede leer, la carga normal sigue igual.
+const LAB_MOTOR_URL='https://comprassanver001.github.io/Portal-de-Compras-V02/lab_motor.js';
+function cargarLabMotor(){if(window.LAB&&LAB.red)return Promise.resolve(true);
+  return new Promise(res=>{const s=document.createElement('script');s.src=(location.hostname.indexOf('comprassanver001')>=0?'lab_motor.js':LAB_MOTOR_URL)+'?v='+Date.now();s.charset='utf-8';s.onload=()=>res(!!(window.LAB&&LAB.red));s.onerror=()=>res(false);document.head.appendChild(s);});}
+const aoaHoja=(wb,nombre)=>{const h=wb.SheetNames.find(n=>P.norm(n).replace(/[_ ]/g,'')===nombre);return h?XLSX.utils.sheet_to_json(wb.Sheets[h],{header:1,defval:null,raw:true}):null;};
+async function guardarRedLab(tabla,filas,meta,log){
+  let{error}=await sb.from(tabla).delete().gte('clave',0);if(error)throw error;
+  for(let i=0;i<filas.length;i+=300){({error}=await sb.from(tabla).insert(filas.slice(i,i+300)));if(error)throw error;if(i%3000===0)log.msg('   '+fmt(Math.min(i+300,filas.length))+' de '+fmt(filas.length)+' claves…');await pausa();}
+  ({error}=await sb.from('lab_red_meta').upsert({id:meta.id,datos:meta.datos,cargado_por:'Admin',cargado_en:new Date().toISOString()},{onConflict:'id'}));if(error)throw error;}
+async function redExistencias(wb,log){
+  try{if(!await cargarLabMotor()){log.msg('⚠️ Detalle por sucursal: no pude leer el motor del laboratorio; esta vez no se actualizó.','w');return;}
+    const aoa=aoaHoja(wb,'EXISTENCIAS')||XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{header:1,defval:null,raw:true});
+    const R=LAB.red.inventario(aoa);log.msg('🏬 Detalle por sucursal: '+fmt(R.filas.length)+' claves · '+R.meta.tiendas.length+' tiendas · corte '+(R.meta.fecha||'sin fecha'));
+    await guardarRedLab('lab_red_inv',R.filas,{id:'inv',datos:R.meta},log);log.msg('   ✅ Existencias por sucursal guardadas (cuadro «por sucursal» y Excel de Planeación).');
+  }catch(e){log.msg('⚠️ Detalle por sucursal no se guardó: '+(e.message||e)+'. Las existencias totales sí se cargan.','w');}}
+async function redVentas(wb,mesFin,log){
+  try{if(!mesFin){log.msg('⚠️ Venta por sucursal: no encontré el último mes de la plantilla.','w');return;}
+    const tiendas=aoaHoja(wb,'VENTASMFSUCURSALES');if(!tiendas){log.msg('ℹ️ La plantilla no trae VENTAS_MF_SUCURSALES: la venta y el número base por sucursal no se actualizan.','w');return;}
+    if(!await cargarLabMotor()){log.msg('⚠️ Venta por sucursal: no pude leer el motor del laboratorio; esta vez no se actualizó.','w');return;}
+    const R=LAB.red.reducir({mayoreo:aoaHoja(wb,'VENTASMAYOREO'),tiendas,base:aoaHoja(wb,'BASEDENEGOCIO'),conv:aoaHoja(wb,'CONVERSIONES')},mesFin,{convertir:true});
+    (R.notas||[]).forEach(n=>log.msg('   ℹ️ '+n));log.msg('🏬 Venta y número base por sucursal hasta '+mesFin+': '+fmt(R.filas.length)+' claves · '+R.meta.tiendas.length+' tiendas');
+    await guardarRedLab('lab_red',R.filas,{id:'ventas',datos:R.meta},log);log.msg('   ✅ Venta por sucursal guardada.');
+  }catch(e){log.msg('⚠️ Venta por sucursal no se guardó: '+(e.message||e)+'. Las ventas por empresa sí se cargan.','w');}}
+
+const mesFinPlantilla=r=>{let mf=null;Object.values(r.empresas).forEach(e=>e.meses.forEach(m=>{if(!mf||m>mf)mf=m;}));return mf;};
 async function cargaVentas(log){
-  const wb=await leerLibro('f-ventas',['VENTAS_SANVER','VENTAS_MF','VENTAS_MAYOREO','CONVERSIONES'],log);
+  const wb=await leerLibro('f-ventas',['VENTAS_SANVER','VENTAS_MF','VENTAS_MAYOREO','CONVERSIONES','VENTAS_MF_SUCURSALES','BASE DE NEGOCIO'],log);
   const r=P.ventas(wb);r.avisos.forEach(a=>log.msg('⚠️ '+a,'w'));
+  if(window.PRUEBAS&&PRUEBAS.activo){await redVentas(wb,mesFinPlantilla(r),log);log.msg('ℹ️ Ambiente de pruebas: las ventas por empresa se toman de lo cargado en producción.');return;}
   // factores de la venta MF (hoja CONVERSIONES): se usan en la regla de llenado de tiendas
   const cv=P.convMF(wb);if(cv){const{error}=await sb.from('plan_config').upsert({id:'conv_mf',valor:cv,actualizado_en:new Date().toISOString()},{onConflict:'id'});log.msg(error?'⚠️ Conversiones MF: '+error.message:'⚙️ Conversiones MF: '+fmt(Object.keys(cv).length)+' claves con factor','w');}
   for(const emp of Object.keys(r.empresas)){
@@ -393,6 +421,8 @@ async function cargaVentas(log){
     if(filas.length)await enLotes('plan_ventas',filas.map(f=>({...f,actualizado_en:new Date().toISOString()})),log,{onConflict:'empresa,clave'});
     log.msg('   ✅ '+emp+' guardado');
   }
+  // venta y número base por sucursal (último mes de la plantilla = último mes cerrado)
+  await redVentas(wb,mesFinPlantilla(r),log);
   log.msg('🎉 Listo.');
 }
 
@@ -400,6 +430,8 @@ async function cargaMF(log){
   const wb=await leerLibro('f-mf',null,log);
   const r=P.existMF(wb);
   if(!r.fecha)throw new Error('No encontré la fecha del corte (columna FECHA).');
+  await redExistencias(wb,log);   // detalle por sucursal (Laboratorio)
+  if(window.PRUEBAS&&PRUEBAS.activo){log.msg('ℹ️ Ambiente de pruebas: el total por clave se toma de lo cargado en producción.');return;}
   log.msg('⚙️ Corte '+r.fecha+' · '+r.sucursales+' sucursales · '+fmt(r.rows.length)+' claves'+(r.negativas?' · '+r.negativas+' con total negativo (cuentan como 0)':''));
   // días que cubre este corte = días desde el corte anterior (máx. 7; 3 si es el primero)
   const{data:prev}=await sb.from('plan_agotados_dia').select('fecha').eq('empresa','MF').lt('fecha',r.fecha).order('fecha',{ascending:false}).limit(1);
@@ -1418,7 +1450,7 @@ async function resumen(){
 }
 </script>
 <script src="carga_dia.js?v=20261213b" charset="utf-8"></script>
-<script src="carga_dia_ui.js?v=20261213b" charset="utf-8"></script>
+<script src="carga_dia_ui.js?v=20261215a" charset="utf-8"></script>
 <script>
 (function(){var d=document.getElementById('cd-drop');if(!d)return;
   ['dragenter','dragover'].forEach(function(e){d.addEventListener(e,function(ev){ev.preventDefault();d.classList.add('sobre');});});

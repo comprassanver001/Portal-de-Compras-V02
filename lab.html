@@ -169,7 +169,7 @@ tr.clk{cursor:pointer}tr.clk:hover{background:#f3f6fc}tr.sel{background:#e3ecfb}
       <div class="row"><b style="width:210px">1. Plantilla de ventas mensuales</b><input type="file" id="red-fv" accept=".xlsx,.xls"><label class="row" style="gap:4px"><input type="checkbox" id="red-conv" checked> Dividir entre su factor las claves convertidas</label><button class="sec" onclick="cargarRedVentas()">Cargar mayoreo, tiendas y base</button></div>
       <div class="row" style="margin-top:6px"><b style="width:210px">2. Existencias MF por sucursal</b><input type="file" id="red-fi" accept=".xlsx,.xls"><button class="sec" onclick="cargarRedInv()">Cargar existencias de tiendas</button></div>
       <div class="row" style="margin-top:6px"><input id="red-quien" placeholder="Tu nombre" style="width:160px"><span class="d" id="red-msg"></span></div>
-      <p class="d" style="margin-top:6px">De la plantilla se leen las hojas VENTAS_MAYOREO, VENTAS_MF_SUCURSALES, BASE DE NEGOCIO y CONVERSIONES. La plantilla se carga cuando cambie el mes; las existencias, cada vez que te las reporten. Los archivos grandes tardan uno o dos minutos.</p>
+      <p class="d" style="margin-top:6px"><b>Ya no hace falta cargarlos aquí:</b> se actualizan solos al subir en Admin la plantilla de ventas mensuales (Ventas mensuales) y el archivo EXISTENCIAS_AL_… (Existencias MF). Estos botones quedan solo de respaldo. De la plantilla se leen las hojas VENTAS_MAYOREO, VENTAS_MF_SUCURSALES, BASE DE NEGOCIO y CONVERSIONES. La plantilla se carga cuando cambie el mes; las existencias, cada vez que te las reporten. Los archivos grandes tardan uno o dos minutos.</p>
     </div>
     <div class="card">
       <h2>Familias para la temporada</h2>

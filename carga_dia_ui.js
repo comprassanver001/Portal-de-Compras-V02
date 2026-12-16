@@ -187,7 +187,7 @@
         if(!n){var dest=destinoPeriodico(f.name,nombres);
           if(dest){var inp=$(dest[0]);try{var dt=new DataTransfer();dt.items.add(f);inp.files=dt.files;}catch(e){}
             var card=inp.closest('.card');if(card){card.style.outline='3px solid #f5a623';card.style.outlineOffset='2px';setTimeout(function(){card.style.outline='';},15000);}
-            log.msg('   ➜ Es «'+dest[1]+'»: lo dejé puesto en su tarjeta de Cargas periódicas (marcada en naranja); presiona su botón para cargarlo. En el ambiente de prueba esas tarjetas no guardan: se usa lo cargado en producción.','w');}
+            log.msg('   ➜ Es «'+dest[1]+'»: lo dejé puesto en su tarjeta de Cargas periódicas (marcada en naranja); presiona su botón para cargarlo. En el ambiente de prueba esas tarjetas no guardan en producción, salvo Existencias MF y Ventas mensuales, que aquí guardan el detalle por sucursal (venta, número base y existencia por tienda).','w');}
           else log.msg('   ⚠️ No reconocí ninguno de los reportes en este archivo (revisa que sea el reporte tal como sale del sistema).','w');}}
       catch(e){log.msg('   ❌ '+(e.message||e),'e');}}
     var fs=DIARIOS.map(function(id){return CD.arch[id]&&CD.arch[id].fecha;}).filter(Boolean).sort();
