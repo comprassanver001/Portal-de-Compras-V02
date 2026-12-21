@@ -267,6 +267,14 @@
       try{
         var prevC=(await sb.from('lab_venta_acum').select('corte').eq('empresa',e).lt('corte',v.corte).order('corte',{ascending:false}).limit(1));if(prevC.error)throw prevC.error;
         var prev=null;if(prevC.data&&prevC.data[0]){var pc=String(prevC.data[0].corte).slice(0,10);var pr=await todo(function(){return sb.from('lab_venta_acum').select('clave,acumulado').eq('empresa',e).eq('corte',pc).order('clave');});prev={corte:pc,acum:new Map(pr.map(function(x){return[Number(x.clave),Number(x.acumulado)];}))};}
+        // Guardia: el acumulado del mes no puede bajar ni parecerse más al de la otra empresa (SANVER ↔ Mayoreo)
+        if(e!=='MF'){var otra=e==='SANVER'?'MAYOREO':'SANVER',dist=function(A,B){var d=0;A.forEach(function(q,k){d+=Math.abs(q-(B.get(k)||0));});B.forEach(function(q,k){if(!A.has(k))d+=Math.abs(q);});return d;};
+          var oc=await sb.from('lab_venta_acum').select('corte').eq('empresa',otra).lte('corte',v.corte).gte('corte',mes+'-01').order('corte',{ascending:false}).limit(1),po=null;
+          if(!oc.error&&oc.data&&oc.data[0]){var poc=String(oc.data[0].corte).slice(0,10);po=new Map((await todo(function(){return sb.from('lab_venta_acum').select('clave,acumulado').eq('empresa',otra).eq('corte',poc).order('clave');})).map(function(x){return[Number(x.clave),Number(x.acumulado)];}));}
+          var mismoMes=prev&&prev.corte.slice(0,7)===mes,dOwn=mismoMes?dist(acum,prev.acum):null,dOtra=po?dist(acum,po):null;
+          var tPrev=mismoMes?[...prev.acum.values()].reduce(function(a,b){return a+b;},0):0;
+          if(dOtra!=null&&dOwn!=null&&dOtra<dOwn*0.5)throw new Error('el archivo se parece más a la venta de '+(otra==='MAYOREO'?'Mayoreo':'SANVER')+' que a la de '+(e==='MAYOREO'?'Mayoreo':'SANVER')+'. Revisa con «es de …» en la tabla y vuelve a procesar');
+          if(mismoMes&&tPrev>0&&v.d.total<tPrev*0.95)throw new Error('el acumulado del mes ('+F(Math.round(v.d.total))+') es menor que el del corte anterior '+prev.corte+' ('+F(Math.round(tPrev))+'); el acumulado no puede bajar. Revisa que sea el archivo correcto');}
         var dif=C.diferencias(v.corte,acum,prev);o.dia=dif.filas.reduce(function(a,x){return a+x.venta;},0);o.dias=dif.dias;o.desde=dif.desde;o.conVenta=dif.filas.filter(function(x){return x.venta>0;}).length;o.negativas=dif.filas.filter(function(x){return x.venta<0;}).length;
         var ahora=new Date().toISOString(),r;
         r=await sb.from('lab_venta_acum').delete().eq('empresa',e).eq('corte',v.corte);if(r.error)throw r.error;
@@ -280,7 +288,7 @@
         var cs=await sb.from('lab_venta_acum').select('corte').eq('empresa',e).order('corte',{ascending:false}).limit(5000);
         var u=[...new Set((cs.data||[]).map(function(x){return String(x.corte).slice(0,10);}))].sort().reverse();if(u.length>3)await sb.from('lab_venta_acum').delete().eq('empresa',e).lt('corte',u[2]);
         CD.vtaUlt[e]=v.corte;o.guardado=true;
-      }catch(err){o.guardado=false;log.msg('⚠️ Ventas '+e+': no se guardaron ('+(err.message||err)+'). ¿Ya corriste lab_tablas_08.sql? En este cálculo sí se usa el acumulado.','w');}
+      }catch(err){o.guardado=false;var em=String(err.message||err);if(/^el (archivo|acumulado)/.test(em)){log.msg('❌ Ventas '+(e==='MAYOREO'?'Mayoreo':'SANVER')+': no se guardaron: '+em+'.','e');if(M){M.forEach(function(m){if(m&&m[mes]!=null)delete m[mes];});}}else log.msg('⚠️ Ventas '+e+': no se guardaron ('+em+'). ¿Ya corriste lab_tablas_08.sql? En este cálculo sí se usa el acumulado.','w');}
       log.msg('🛒 Ventas '+(e==='MF'?'Mas Ferre':e==='MAYOREO'?'Mayoreo':'SANVER')+' al '+v.corte+': acumulado del mes '+F(Math.round(o.total))+' en '+F(o.claves)+' claves'+(o.dia!=null?' · venta '+(o.dias>1?'de '+o.dias+' días (del '+(o.desde||mes+'-01')+' al '+v.corte+')':'del día')+' '+F(Math.round(o.dia))+' ('+F(o.conVenta)+' claves'+(o.negativas?', '+o.negativas+' con devolución neta':'')+')':''));
       out[e]=o;}
     pintarDiarias();return out;
@@ -334,6 +342,7 @@
       log.msg('🧩 Armando el día '+fecha+' con los reportes…');await pausa();
       var A=C.armar(CD.D,cfg,fecha,H);
       log.msg('   '+F(A.filas.length)+' claves · fuera por estatus '+F(A.fuera.estatus)+' · sin archivo de tiempos '+F(A.fuera.tiempos)+(A.fuera.excluida?' · excluidas '+A.fuera.excluida:'')+' · SIN COMPRA '+F(A.sinCompra.length));
+      if(A.fuera.tiemposMov&&A.fuera.tiemposMov.length)log.msg('⚠️ '+F(A.fuera.tiemposMov.length)+' claves con estatus de compra, existencia o BO no vienen en el archivo de tiempos y no entran al cálculo: '+A.fuera.tiemposMov.slice(0,30).join(', ')+(A.fuera.tiemposMov.length>30?'…':'')+'. Si son altas nuevas, sube el archivo de tiempos actualizado.','w');
       log.msg('   BO: '+F(A.boInfo.lineas)+' líneas con pendiente'+(A.boInfo.fueraSuc?' · '+F(A.boInfo.fueraSuc)+' de otras sucursales':'')+(A.boInfo.fueraProv?' · '+F(A.boInfo.fueraProv)+' de proveedores fuera':'')+(A.boInfo.fueraED?' · '+F(A.boInfo.fueraED)+' de entrega directa':'')+(A.boInfo.fueraOC?' · '+F(A.boInfo.fueraOC)+' de OCs excluidas':''));
       A.avisos.forEach(function(a){log.msg('⚠️ '+a,'w');});
       // Producción ese día

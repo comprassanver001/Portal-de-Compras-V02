@@ -252,10 +252,10 @@
       var u=R.get(l.clave),f=u&&u.pzComp>0&&u.pzMin>0?u.pzComp/u.pzMin:1;
       bo.set(l.clave,(bo.get(l.clave)||0)+l.pend*f);boInfo.lineas++;
     });
-    var filas=[],sc=[],fuera={estatus:0,tiempos:0,excluida:0};
+    var filas=[],sc=[],fuera={estatus:0,tiempos:0,excluida:0,tiemposMov:[]};
     R.forEach(function(u,k){
       if(est.size&&!est.has(u.estC)){fuera.estatus++;return;}
-      var t=T.get(k);if(cfg.soloTiempos&&!t){fuera.tiempos++;return;}
+      var t=T.get(k);if(cfg.soloTiempos&&!t){fuera.tiempos++;if((Number(u.ex)||0)>=1||bo.get(k)>0)fuera.tiemposMov.push(k);return;}
       if(exClave.has(k)){fuera.excluida++;return;}
       var e=E.get(k);
       var ex=u.ex==null?0:u.ex;if(cfg.exMin1&&ex<1)ex=0;if(cfg.exEntero)ex=C.redondeo(ex);
