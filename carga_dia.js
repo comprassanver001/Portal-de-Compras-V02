@@ -49,6 +49,7 @@
     rotTrasCompra:'tiempos',// rotación de una clave que ya tuvo compra: 'tiempos' = la del archivo · 'nuevos' = NUEVOS los primeros días
     diasNuevos:90,
     comprador:'rp0609',     // de dónde sale el comprador: 'rp0609' o 'tiempos'
+    edFuente:'rp0107',    // de dónde salen las entregas directas del mes: rp0107 (entradas + observación del RP01-23) o compras (Compras_por_ID)
     edNoFrases:['PINTURAS VINILICAS','ROXANA MARTINEZ'],
     edOcSi:['114616'], // OCs que sí son entrega directa (ganan sobre el tipo definido a mano en producción)
     edOcCedi:['114615'],             // OCs que son CEDI aunque la observación diga otra cosa // frases de la observación que NO son entrega directa
@@ -96,11 +97,12 @@
     return{claves:m,n:m.size};
   };
   C.leer.rp0123=function(aoa,h){
-    var c=function(n){return col(h,n);},iF=c('FOLIO'),iS=c('SUCURSAL'),iD=c('FECHA'),iP=c('PROVEEDOR'),iO=c('OBSERVACIONES'),iE=c('ESTATUS'),iB=c('BACK ORDER'),iC=c('COMPRADOR CAPTURO'),iE2=c('ESTADO OC'),iC2=c('COMPRADOR'),iFE=c('FECHA ENTREGA');
+    var c=function(n){return col(h,n);},iF=c('FOLIO'),iS=c('SUCURSAL'),iD=c('FECHA'),iP=c('PROVEEDOR'),iO=c('OBSERVACIONES'),iE=c('ESTATUS'),iB=c('BACK ORDER'),iC=c('COMPRADOR CAPTURO'),iE2=c('ESTADO OC'),iC2=c('COMPRADOR'),iFE=c('FECHA ENTREGA'),iPl=c('PLAZO PAGO'),iSu=c('SUBTOTAL'),iIv=c('IMPORTE IVA'),iIm=c('IMPORTE'),iFl=c('FLETE X COBRAR'),iTr=c('TRANSPORTISTA'),iAp=c('ACEPTA PARCIALES'),iRL=c('REFERENCIA LISTA');
     var m=new Map();
     for(var i=h.fila+1;i<aoa.length;i++){var r=aoa[i]||[];var f=P.clave(r[iF]);if(f==null)continue;
       m.set(f,{folio:f,suc:N(r[iS]),fecha:iD>=0?P.fecha(r[iD]):null,prov:txt(r[iP]),obs:iO>=0?txt(r[iO]):'',estatus:N(r[iE]),bo:N(r[iB]),
-        capturo:iC>=0?txt(r[iC]):'',comprador:iC2>=0?N(r[iC2]):'',estado:iE2>=0?N(r[iE2]):'',entrega:iFE>=0?P.fecha(r[iFE]):null});}
+        capturo:iC>=0?txt(r[iC]):'',comprador:iC2>=0?N(r[iC2]):'',estado:iE2>=0?N(r[iE2]):'',entrega:iFE>=0?P.fecha(r[iFE]):null,
+        plazo:iPl>=0?r[iPl]:'',subtotal:iSu>=0?r[iSu]:'',iva:iIv>=0?r[iIv]:'',importe:iIm>=0?r[iIm]:'',flete:iFl>=0?r[iFl]:'',transp:iTr>=0?txt(r[iTr]):'',parciales:iAp>=0?r[iAp]:'',ref:iRL>=0?txt(r[iRL]):''});}
     return{ocs:m,n:m.size};
   };
   C.leer.rp0116=function(aoa,h){
@@ -293,12 +295,13 @@
     return out;
   };
   C.aoaOCs=function(D,A){
-    var h=['Folio','Sucursal','Fecha','Proveedor','Fecha Entrega','Observaciones','Estatus','Back Order','Comprador Capturo','COMPRADOR','Estado OC'];
+    // mismas columnas que la hoja RP01-23 del Excel maestro (las usan Estatus Back Orders y las alarmas de Mi Resumen)
+    var h=['Folio','Sucursal','Fecha','Proveedor','Plazo Pago','Subtotal','Importe IVA','Importe','Flete x Cobrar','Transportista','Fecha Entrega','Acepta Parciales','Observaciones','Estatus','Back Order','Referencia Lista','Comprador Capturo','COMPRADOR','Estado OC'];
     var suc=new Set((A.cfg.sucursales||[]).map(N)),out=[h];
     (D.rp0123?[...D.rp0123.ocs.values()]:[]).forEach(function(e){if(suc.size&&!suc.has(e.suc))return;
       var L=A.porFolio.get(e.folio)||[],comp=e.comprador||'';
       if(!comp&&L.length&&D.rp0609){var x=D.rp0609.claves.get(L[0].clave);comp=x?x.comp:'';}
-      out.push([e.folio,e.suc,e.fecha,e.prov,e.entrega,e.obs,e.estatus,e.bo,e.capturo,comp,C.estadoOC(e,L)]);});
+      out.push([e.folio,e.suc,e.fecha,e.prov,e.plazo,e.subtotal,e.iva,e.importe,e.flete,e.transp,e.entrega,e.parciales,e.obs,e.estatus,e.bo,e.ref,e.capturo,comp,C.estadoOC(e,L)]);});
     return out;
   };
 

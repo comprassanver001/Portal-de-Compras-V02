@@ -191,8 +191,12 @@ P.recepMapa=(detectadas,reales)=>{
 // Corre fn sobre lotes de `tam` elementos, varios lotes a la vez (conc) — mucho más rápido que uno por uno
 P.enLotes=async(items,tam,fn,conc=6)=>{const lotes=[];for(let i=0;i<items.length;i+=tam)lotes.push(items.slice(i,i+tam));
   const res=new Array(lotes.length);let k=0;await Promise.all(Array.from({length:Math.min(conc,lotes.length)},async()=>{while(k<lotes.length){const j=k++;res[j]=await fn(lotes[j]);}}));return [].concat(...res);};
-// Folios de entrada que no cuentan (cancelados según el RP01-24). En el ambiente de pruebas los da pruebas_guard.js; en producción, nadie (cuentan todos).
-P.entradasFuera=async sb=>{try{if(window.PRUEBAS&&window.PRUEBAS.entFuera)return await window.PRUEBAS.entFuera(sb);}catch(e){}return null;};
+// Folios de entrada que no cuentan (cancelados según el RP01-24). En el ambiente de pruebas los da pruebas_guard.js; en producción, plan_config 'entradas_fuera'.
+P.entradasFuera=async sb=>{try{if(window.PRUEBAS&&window.PRUEBAS.entFuera)return await window.PRUEBAS.entFuera(sb);}catch(e){}
+  // Producción: la Carga del día guarda en plan_config 'entradas_fuera' los folios de entrada cancelados (RP01-24)
+  if(P._entFuera!==undefined)return P._entFuera;
+  try{const{data}=await sb.from('plan_config').select('valor').eq('id','entradas_fuera').maybeSingle();const f=data&&data.valor&&data.valor.folios;P._entFuera=Array.isArray(f)&&f.length?new Set(f.map(Number)):null;}catch(e){P._entFuera=null;}
+  return P._entFuera;};
 P.cargarReales=async(sb,folios)=>{const fs=[...new Set((folios||[]).map(Number))];const fuera=await P.entradasFuera(sb);
   try{const L=await P.enLotes(fs,150,async lote=>{let out=[];for(let p=0;p<200;p++){const{data,error}=await sb.from('plan_recepciones_real').select('folio_rec,folio_oc,clave,fecha,cantidad,pzas').in('folio_oc',lote).order('folio_oc').order('clave').order('folio_rec').range(p*1000,p*1000+999);
     if(error)throw error;out=out.concat(data||[]);if(!data||data.length<1000)break;}return out;});return fuera&&fuera.size?L.filter(r=>!fuera.has(Number(r.folio_rec))):L;}catch(e){return[];}};

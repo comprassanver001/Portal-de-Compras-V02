@@ -1,6 +1,7 @@
-// Portal de Compras V2 · AMBIENTE DE PRUEBAS · pantalla «Carga del día» de Admin (usa carga_dia.js)
-// Lee los reportes, arma el día, corre el cálculo del portal sin guardar nada en producción y lo compara
-// contra lo que producción calculó ese día con el Excel maestro. Solo escribe en tablas lab_carga_*.
+// Portal de Compras V2 · pantalla «Carga del día» de Admin (usa carga_dia.js). El mismo archivo corre en los dos portales:
+// · Prueba (con pruebas_guard.js): lee los reportes, arma el día, calcula sin guardar en producción y compara contra el Excel maestro;
+//   publica para las páginas de prueba en lab_carga_archivo.
+// · Producción: «Ensayo» hace lo mismo sin guardar; «Guardar el día» escribe en las tablas del portal (lo que antes hacía el Excel maestro).
 (function(){
   'use strict';
   var C=window.CDIA;
@@ -10,6 +11,8 @@
   var E=function(v){return String(v==null?'':v).replace(/[&<>"']/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});};
   var hoy=function(){var d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');};
   var quien=function(){return CD.autorizo||'';};
+  // PRODUCCION: portal real (sin pruebas_guard.js). «Guardar el día» escribe en las tablas del portal como lo hacía el Excel maestro.
+  var PRODUCCION=!window.PRUEBAS;CD.raw={};
   var DIARIOS=['rp0308','rp0123','rp0116','rp0124','rp0107'],PERIOD=['tiempos','rp0609'];
   // Reportes periódicos que en este ambiente se siguen tomando de lo cargado en producción
   var PROD=[
@@ -62,6 +65,7 @@
     ['sinCompra','si','SIN COMPRA lo calcula el portal','Una clave es SIN COMPRA si no tiene OC, entrada, compra de entrega directa, existencia, BO ni venta SANVER en 12 meses. Sin esta opción se toma la rotación del archivo de tiempos.'],
     ['rotTrasCompra','opc','Rotación de una clave que ya tuvo su primera compra','',[['tiempos','La del archivo de tiempos'],['nuevos','NUEVOS durante los primeros días']]],
     ['diasNuevos','num','Días como NUEVOS después de la primera compra','Solo si arriba eliges NUEVOS.'],
+    ['edFuente','opc','De dónde salen las entregas directas del mes','RP01-07: las entradas del día con la observación de su OC (RP01-23). Compras_por_ID: el archivo mensual armado, como antes.',[['rp0107','RP01-07 + observación del RP01-23'],['compras','Compras_por_ID (mensual)']]],
     ['edNoFrases','lista','Frases de la observación que NO son entrega directa','Se quitan de la observación de la OC antes de buscar sucursales o lugares. Ej.: «PINTURAS VINILICAS» (descuento en especie, no la sucursal Pinturas), «ROXANA MARTINEZ» (persona, no la sucursal Martínez).'],
     ['edOcSi','lista','OCs que SÍ son entrega directa','Folios de OC que cuentan como entrega directa aunque en producción estén marcados CEDI o la observación no lo diga.'],
     ['edOcCedi','lista','OCs que son CEDI (no entrega directa)','Folios de OC que no cuentan como entrega directa aunque la observación mencione una sucursal.'],
@@ -90,7 +94,7 @@
   var TIPOS_X={clave:'Clave fuera de la carga',oc:'OC fuera del BO (folio)',indicadores:'Clave fuera de indicadores y bono'};
   // Claves restringidas que hoy se capturan en Inicio → Panel de administración (producción). Duran 30 días desde que se autorizan.
   function pintarRestrProd(){var el=$('cd-restr');if(!el)return;var L=CD.restrProd||[];
-    el.innerHTML=L.length?'<p class="d" style="margin-top:10px"><b>Claves restringidas guardadas en producción</b> ('+L.length+'): cuentan igual que «Clave fuera de indicadores y bono» durante 30 días desde que se autorizaron. Al pasar a producción esta lista y la de arriba serán una sola.</p><div class="scroll" style="max-height:220px"><table><thead><tr><th>Clave</th><th>Comprador</th><th>Motivo</th><th>Autorizó</th><th>Desde</th><th>Hasta</th></tr></thead><tbody>'+L.map(function(x){return'<tr><td>'+E(x.clave)+'</td><td class="txt">'+E(x.comprador||'')+'</td><td class="txt">'+E(x.motivo||'')+'</td><td class="txt">'+E(x.autorizo||'')+'</td><td>'+E(x.desde||'—')+'</td><td>'+E(x.hasta||'—')+'</td></tr>';}).join('')+'</tbody></table></div>':'';}
+    el.innerHTML=L.length?'<p class="d" style="margin-top:10px"><b>Claves restringidas guardadas en producción</b> ('+L.length+'): cuentan igual que «Clave fuera de indicadores y bono» durante 30 días desde que se autorizaron. '+(PRODUCCION?'Las que agregues arriba como «Clave fuera de indicadores y bono» también quedan aquí.':'Al pasar a producción esta lista y la de arriba serán una sola.')+'</p><div class="scroll" style="max-height:220px"><table><thead><tr><th>Clave</th><th>Comprador</th><th>Motivo</th><th>Autorizó</th><th>Desde</th><th>Hasta</th></tr></thead><tbody>'+L.map(function(x){return'<tr><td>'+E(x.clave)+'</td><td class="txt">'+E(x.comprador||'')+'</td><td class="txt">'+E(x.motivo||'')+'</td><td class="txt">'+E(x.autorizo||'')+'</td><td>'+E(x.desde||'—')+'</td><td>'+E(x.hasta||'—')+'</td></tr>';}).join('')+'</tbody></table></div>':'';}
   window.cdPlantillaExcl=function(){var wb=XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet([['TIPO','CLAVE O FOLIO','MOTIVO','DESDE','HASTA'],['INDICADORES',60017,'Clave de crossdocking','2026-12-08','2027-01-07'],['OC',116103,'OC duplicada, se cancela en el sistema','',''],['CLAVE',61442,'Insumo no resurtible mal clasificado','','']]),'EXCLUSIONES');
     XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet([['Exclusiones · Admin → Variables y reglas → Exclusiones puntuales → Cargar plantilla'],[''],['TIPO: INDICADORES = clave fuera de indicadores y bono (lo que antes eran las claves restringidas) · OC = folio de OC fuera del BO · CLAVE = clave fuera de la carga'],['CLAVE O FOLIO: solo números.'],['MOTIVO: obligatorio.'],['DESDE y HASTA: opcionales (AAAA-MM-DD). Al vencer HASTA la exclusión deja de aplicar sola.'],['Los renglones de ejemplo se borran. Lo cargado queda «sin guardar» hasta presionar «Guardar variables (PIN)».']]),'INSTRUCCIONES');
@@ -140,12 +144,17 @@
     try{
       var v=await sbc().rpc('cmp_verificar_pin',{p_usuario_id:uid,p_pin:pin});if(v.error)throw v.error;if(!v.data){$('cd-pin-err').textContent='PIN incorrecto.';return;}
       var nom=o.dataset.n,ahora=new Date().toISOString(),c=leerVars();
+      var nuevasInd=(CD.cfg.exclusiones||[]).filter(function(x){return x.nueva&&x.tipo==='indicadores';});
       c.exclusiones=(CD.cfg.exclusiones||[]).map(function(x){var y=Object.assign({},x);if(y.nueva){y.por=nom;y.en=ahora;delete y.nueva;}return y;});
       var r=await sb.from('lab_carga_config').upsert({id:'cargas',valor:c,actualizado_por:nom,actualizado_en:ahora},{onConflict:'id'});
       if(r.error)throw new Error(r.error.message+' (¿ya corriste lab_tablas_07.sql?)');
       try{await sb.from('lab_bitacora').insert({usuario:nom,accion:'CARGA_VARIABLES',detalle:{antes:CD.cfgGuardada,despues:c}});}catch(e){}
+      // Producción: «Clave fuera de indicadores y bono» también queda como clave restringida (la usan Mi Resumen, el bono y las alarmas)
+      var sinComp=[];if(PRODUCCION&&nuevasInd.length){for(var i=0;i<nuevasInd.length;i++){var x=nuevasInd[i],k=Number(x.valor),e=CD.D.rp0609&&CD.D.rp0609.claves.get(k),t=CD.D.tiempos&&CD.D.tiempos.claves.get(k),comp=(e&&e.comp)||(t&&t.comp)||'';
+        if(!comp){sinComp.push(k);continue;}
+        var rr=await sb.from('claves_restringidas').upsert({clave:String(k),comprador:comp,motivo:x.motivo,autorizo:nom,activa:true,autorizado_en:x.desde?x.desde+'T12:00:00':ahora},{onConflict:'clave,comprador'});if(rr.error)sinComp.push(k+' ('+rr.error.message+')');}}
       CD.cfg=C.cfg(c);CD.cfgGuardada=C.cfg(c);CD.autorizo=nom;CD.cfgPor={por:nom,en:ahora};
-      cdPinCerrar();pintarVars();$('cd-vmsg').textContent='✓ Variables guardadas, autorizó '+nom+'.';
+      cdPinCerrar();pintarVars();$('cd-vmsg').textContent='✓ Variables guardadas, autorizó '+nom+'.'+(sinComp.length?' ⚠️ No quedaron como clave restringida (sin comprador en RP06-09 ni tiempos): '+sinComp.join(', ')+'.':'');
     }catch(e){$('cd-pin-err').textContent='No se pudo: '+(e.message||e);}
     finally{$('cd-pin-btn').disabled=false;}
   };
@@ -173,13 +182,14 @@
             if(r.id==='rp0224'&&!/MAYOR|SANVER/i.test(f.name))log.msg('   ℹ️ Lo tomé como '+(emp==='MAYOREO'?'Mayoreo':'SANVER')+' (el reporte no dice cuál es). Si es al revés, usa «es de …» en la tabla. Tip: pon MAYOREO o SANVER en el nombre del archivo.','w');
             if(d.variasFechas)log.msg('   ⚠️ El archivo trae varias fechas de corte ('+d.variasFechas.join(', ')+'): se toma la última.','w');
             continue;}
+          if(r.id==='rp0308'||r.id==='rp0107')CD.raw[r.id]=hs[j].aoa;
           if(r.id!=='rp0124')CD.D[r.id]=d;CD.arch[r.id]={nombre:f.name+(hs.length>1?' · hoja '+hs[j].nombre:''),n:d.n,fecha:C.fechaConsulta(hs[j].aoa,r.h.fila)};
           log.msg('   ✓ '+t.reporte+': '+F(d.n)+(r.id==='rp0116'||r.id==='rp0107'?' líneas':r.id==='rp0123'?' OCs':r.id==='rp0124'?' folios de entrada':' claves')+(CD.arch[r.id].fecha?' · consulta del '+CD.arch[r.id].fecha:''));
           if(r.id==='rp0124'){log.msg('   Periodo del '+(d.desde||'?')+' al '+(d.hasta||'?')+' · '+Object.keys(d.estatus).map(function(e){return e+' '+F(d.estatus[e]);}).join(' · ')+' folios');
             CD.D.rp0124=C.fusionarEntradas(CD.D.rp0124,d);await guardarPeriodico('rp0124',CD.D.rp0124,f.name,d.hasta,log);}
           if(PERIOD.indexOf(r.id)>=0)await guardarPeriodico(r.id,d,f.name,CD.arch[r.id].fecha,log);}
         var nombres=hs.map(function(x){return P.norm(x.nombre);});
-        if(nombres.indexOf('BASE PRODUCCION')>=0){var bp=null;try{var wbx={SheetNames:hs.map(function(x){return x.nombre;}),Sheets:{}};hs.forEach(function(x){wbx.Sheets[x.nombre]=XLSX.utils.aoa_to_sheet(x.aoa);});bp=P.baseProduccion(wbx);}catch(e){}
+        if(nombres.indexOf('BASE PRODUCCION')>=0){var bp=null;CD.raw.base=hs[nombres.indexOf('BASE PRODUCCION')].aoa;try{var wbx={SheetNames:hs.map(function(x){return x.nombre;}),Sheets:{}};hs.forEach(function(x){wbx.Sheets[x.nombre]=XLSX.utils.aoa_to_sheet(x.aoa);});bp=P.baseProduccion(wbx);}catch(e){}
           if(bp&&bp.length){n++;CD.D.baseProd=bp;var rb=await sb.from('lab_carga_archivo').upsert({tipo:'base_prod',nombre:f.name,filas:bp.length,datos:bp,cargado_en:new Date().toISOString()},{onConflict:'tipo'});
             if(!rb.error)CD.guard.base_prod={filas:bp.length,cargado_en:new Date().toISOString()};
             log.msg('   ✓ Base producción: '+F(new Set(bp.map(function(x){return x[0];})).size)+' productos'+(rb.error?' (no se guardó para los siguientes días: '+rb.error.message+')':' · guardada: se usa hasta que subas otra'));}}
@@ -187,7 +197,7 @@
         if(!n){var dest=destinoPeriodico(f.name,nombres);
           if(dest){var inp=$(dest[0]);try{var dt=new DataTransfer();dt.items.add(f);inp.files=dt.files;}catch(e){}
             var card=inp.closest('.card');if(card){card.style.outline='3px solid #f5a623';card.style.outlineOffset='2px';setTimeout(function(){card.style.outline='';},15000);}
-            log.msg('   ➜ Es «'+dest[1]+'»: lo dejé puesto en su tarjeta de Cargas periódicas (marcada en naranja); presiona su botón para cargarlo. En el ambiente de prueba esas tarjetas no guardan en producción, salvo Existencias MF y Ventas mensuales, que aquí guardan el detalle por sucursal (venta, número base y existencia por tienda).','w');}
+            log.msg('   ➜ Es «'+dest[1]+'»: lo dejé puesto en su tarjeta de Cargas periódicas (marcada en naranja); presiona su botón para cargarlo.'+(PRODUCCION?'':' En el ambiente de prueba esas tarjetas no guardan en producción, salvo Existencias MF y Ventas mensuales, que aquí guardan el detalle por sucursal (venta, número base y existencia por tienda).'),'w');}
           else log.msg('   ⚠️ No reconocí ninguno de los reportes en este archivo (revisa que sea el reporte tal como sale del sistema).','w');}}
       catch(e){log.msg('   ❌ '+(e.message||e),'e');}}
     var fs=DIARIOS.map(function(id){return CD.arch[id]&&CD.arch[id].fecha;}).filter(Boolean).sort();
@@ -203,6 +213,7 @@
     log.msg('   ✓ Plantilla de venta diaria SANVER (hoja '+v.hoja+'): '+F(v.dias.size)+' claves con venta · '+F(v.nDias)+' días, del '+v.desde+' al '+v.hasta+(v.mal?' · '+F(v.mal)+' filas sin clave válida':''));
     if(!v.n){log.msg('   ⚠️ No trae ventas.','w');return;}
     try{
+      if(PRODUCCION)throw new Error('la venta diaria la usa el Laboratorio de pronóstico, que todavía no pasa al portal; se carga en el portal de prueba');
       if(!window.LAB)await cargarScript('lab_motor.js?v=20261201a');
       log.msg('   Buscando días pico (puede tardar uno o dos minutos)…');await pausa();
       var ed=new Map();try{(await todoSel(function(){return sb.from('plan_compras_ed').select('clave,mes,cantidad').order('clave').order('mes');})).forEach(function(r){var k=Number(r.clave);if(!ed.has(k))ed.set(k,{});ed.get(k)[String(r.mes).slice(0,7)]=Number(r.cantidad)||0;});}catch(e){}
@@ -251,7 +262,7 @@
       (g.data||[]).forEach(function(x){if(x.tipo==='base_prod'){CD.guard.base_prod=x;CD.D.baseProd=x.datos;return;}if(/^pub_/.test(x.tipo))return;CD.guard[x.tipo]=x;if(!CD.D[x.tipo])CD.D[x.tipo]=C.expandir(x.tipo,x.datos);});}
     catch(e){CD.tablas=false;$('cd-sql').style.display='block';}
     pintarPeriodicas();
-    try{var dd=await sb.from('dias_cargados').select('fecha').order('fecha',{ascending:false}).limit(8);$('cd-fprod').textContent=(dd.data||[]).length?'Días con Excel maestro en producción: '+dd.data.map(function(x){return String(x.fecha).slice(0,10);}).join(', '):'';}catch(e){}
+    try{var dd=await sb.from('dias_cargados').select('fecha').order('fecha',{ascending:false}).limit(8);$('cd-fprod').textContent=(dd.data||[]).length?(PRODUCCION?'Últimos días guardados: ':'Días con Excel maestro en producción: ')+dd.data.map(function(x){return String(x.fecha).slice(0,10);}).join(', '):'';}catch(e){}
     ['SANVER','MAYOREO','MF'].forEach(function(e){sb.from('lab_venta_diaria').select('fecha').eq('empresa',e).order('fecha',{ascending:false}).limit(1).then(function(r){if(r.data&&r.data[0]){CD.vtaUlt[e]=String(r.data[0].fecha).slice(0,10);pintarDiarias();}});});
     pintarHistorial();
   };
@@ -323,9 +334,12 @@
         lt:P.num(r.t_entrega),pm:P.num(r.obj_meses),ex:P.num(r.existencias)||0,bo:P.num(r.back_order)||0,estX:P.norm(r.estatus),abc:String(r.clasificacion||'').trim()});});
     return out;
   }
-  window.cdProcesar=async function(){
-    if(ocupado.cd)return;ocupado.cd=true;var btns=document.querySelectorAll('button');btns.forEach(function(b){b.disabled=true;});
-    var log=L('cd');log.clear();if(window.PRUEBAS)PRUEBAS.produccion=true;
+  window.cdProcesar=async function(modo){
+    if(ocupado.cd)return;
+    var GUARDAR=PRODUCCION&&modo==='guardar';
+    if(GUARDAR&&!confirm('¿Guardar el día '+($('cd-fecha').value||'')+' en el portal?\n\nSe guarda el Detalle, se calculan estatus, alarmas, OTIF y Target, y se actualizan Planeación, Histórico de Inventarios, Monitor, Back Orders y Mi Resumen.'))return;
+    ocupado.cd=true;var btns=document.querySelectorAll('button');btns.forEach(function(b){b.disabled=true;});
+    var log=L('cd');log.clear();if(window.PRUEBAS)PRUEBAS.produccion=true;CD.edMes=null;CD.edCmp=null;
     try{
       await sesionOk();
       var falta=['rp0308','rp0123','rp0116'].filter(function(id){return!CD.D[id];});
@@ -346,32 +360,37 @@
       log.msg('   BO: '+F(A.boInfo.lineas)+' líneas con pendiente'+(A.boInfo.fueraSuc?' · '+F(A.boInfo.fueraSuc)+' de otras sucursales':'')+(A.boInfo.fueraProv?' · '+F(A.boInfo.fueraProv)+' de proveedores fuera':'')+(A.boInfo.fueraED?' · '+F(A.boInfo.fueraED)+' de entrega directa':'')+(A.boInfo.fueraOC?' · '+F(A.boInfo.fueraOC)+' de OCs excluidas':''));
       A.avisos.forEach(function(a){log.msg('⚠️ '+a,'w');});
       // Producción ese día
-      log.msg('📥 Leyendo lo que producción guardó del Excel maestro del '+fecha+'…');
+      log.msg(PRODUCCION?'📥 Leyendo el Detalle guardado del '+fecha+' (si ya se cargó), para comparar…':'📥 Leyendo lo que producción guardó del Excel maestro del '+fecha+'…');
       var det=await todo(function(){return sb.from('detalle_diario').select('clave,nombre,marca,unidad,clasificacion,existencias,grupo,comprador,rotacion,t_entrega,obj_meses,estatus,back_order').eq('fecha',fecha).order('clave');});
       var cmp=det.length?C.comparar(A.filas,det):null;
       if(!det.length)log.msg('ℹ️ Producción no tiene Excel maestro del '+fecha+': se arma el día pero no hay contra qué comparar.','w');
       // Cálculo del portal sin guardar
-      log.msg('⚙️ Calculando el portal con la carga nueva (no se guarda en producción)…');await pausa();
+      if(!GUARDAR)log.msg('⚙️ Calculando el portal con la carga nueva (no se guarda en producción)…');await pausa();
       var wb=XLSX.utils.book_new();
       XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(C.aoaDetalle(A)),'Detalle');
       XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(C.aoaProductos(CD.D,A)),'Productos Incluidos en');
       XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(C.aoaOCs(CD.D,A)),'RP01-23 Ordenes de Compra');
       var filas=[].concat([...(P.detalle(wb).get(fecha)||new Map()).values()]);
-      if(CD.D.baseProd&&CD.D.baseProd.length){ctx.bom=P.bomInsumos(CD.D.baseProd);var nP=P.aplicarProduccion(ctx);log.msg('🏭 Base de producción de la prueba: consumo sumado a '+F(nP)+' insumos.');}
-      else await baseProduccion(null,ctx,log);
+      if(GUARDAR){}
+      else if(!PRODUCCION&&CD.D.baseProd&&CD.D.baseProd.length){ctx.bom=P.bomInsumos(CD.D.baseProd);var nP=P.aplicarProduccion(ctx);log.msg('🏭 Base de producción de la prueba: consumo sumado a '+F(nP)+' insumos.');}
+      else await baseProduccion(null,ctx,log);   // la Base producción nueva se guarda al «Guardar el día»
       await leerOcTipo(log);
       // Entregas directas del mes con el RP01-07 (en lugar del Compras_por_ID armado)
       try{await cargarCfgED();}catch(e){}
       P.R.ED_NO=[...new Set((P.R.ED_NO||[]).concat((cfg.edNoFrases||[]).map(P.norm)))];
-      if(CD.D.rp0107&&CD.D.rp0123){var sinED=await cargarSinED(),ED=C.edDeEntradas(CD.D,{sinED:sinED,fuera:C.foliosFuera(CD.D.rp0124,cfg),tipo:(function(){var m=new Map(P.R.OC_TIPO||[]);(cfg.edOcSi||[]).forEach(function(f){if(Number(f))m.set(Number(f),'ED');});(cfg.edOcCedi||[]).forEach(function(f){if(Number(f))m.set(Number(f),'CEDI');});return m;})()});
+      if(cfg.edFuente!=='compras'&&CD.D.rp0107&&CD.D.rp0123){var sinED=await cargarSinED(),ED=C.edDeEntradas(CD.D,{sinED:sinED,fuera:C.foliosFuera(CD.D.rp0124,cfg),tipo:(function(){var m=new Map(P.R.OC_TIPO||[]);(cfg.edOcSi||[]).forEach(function(f){if(Number(f))m.set(Number(f),'ED');});(cfg.edOcCedi||[]).forEach(function(f){if(Number(f))m.set(Number(f),'CEDI');});return m;})()});
+        // solo los meses que el RP01-07 trae completos (desde el día 1); un mes a medias se queda como estaba
+        var d0=CD.D.rp0107.desde||'',parc=ED.meses.filter(function(ym){return d0>ym+'-01';});
+        if(parc.length){ED.meses=ED.meses.filter(function(ym){return parc.indexOf(ym)<0;});log.msg('ℹ️ El RP01-07 empieza el '+d0+': '+parc.join(', ')+' no se toma de ahí (viene incompleto).','w');}
         var ig=0,dis=0,tot=0;ED.meses.forEach(function(ym){ctx.ed.forEach(function(m,k){var a=Number(m[ym])||0,b=((ED.porClave.get(k)||{})[ym])||0;if(a||b){if(Math.abs(a-b)<=Math.max(0.01,a*0.005))ig++;else dis++;}});
           ED.porClave.forEach(function(m,k){if(!ctx.ed.has(k)&&m[ym])dis++;});});
         ED.meses.forEach(function(ym){ctx.ed.forEach(function(m){if(m&&m[ym]!=null)delete m[ym];});});
-        ED.porClave.forEach(function(m,k){var x=ctx.ed.get(k)||ctx.ed.set(k,{}).get(k);Object.keys(m).forEach(function(ym){x[ym]=m[ym];tot+=m[ym];});});
-        CD.edCmp={meses:ED.meses,iguales:ig,distintas:dis,claves:ED.porClave.size};
+        ED.porClave.forEach(function(m,k){if(!ED.meses.some(function(ym){return m[ym]!=null;}))return;var x=ctx.ed.get(k)||ctx.ed.set(k,{}).get(k);ED.meses.forEach(function(ym){if(m[ym]!=null){x[ym]=m[ym];tot+=m[ym];}});});
+        CD.edCmp={meses:ED.meses,iguales:ig,distintas:dis,claves:ED.porClave.size};CD.edMes=ED;
         log.msg('🚚 Entregas directas con el RP01-07 ('+ED.meses.join(', ')+'): '+F(ED.porClave.size)+' claves, '+F(Math.round(tot))+' en unidad mínima. Contra el Compras_por_ID cargado en producción: '+F(ig)+' claves iguales, '+F(dis)+' distintas.');if(ED.sinEncabezado)log.msg('⚠️ '+F(ED.sinEncabezado)+' entradas son de OCs que no vienen en el RP01-23 y no se pudieron clasificar como entrega directa o CEDI. Sube el RP01-23 completo (con OCs aplicadas, no solo pendientes).','w');}
       else log.msg('ℹ️ Sin RP01-07 y RP01-23: las entregas directas del mes salen del Compras_por_ID de producción.','w');
-      try{ctx.boFrac=P.fracBoCEDI(P.ocLineas(wb),P.ocEncabezados(wb),await cargarSinED());}catch(e){log.msg('⚠️ BO de entregas directas: '+e.message,'w');}
+      if(!GUARDAR)try{ctx.boFrac=P.fracBoCEDI(P.ocLineas(wb),P.ocEncabezados(wb),await cargarSinED());}catch(e){log.msg('⚠️ BO de entregas directas: '+e.message,'w');}
+      if(GUARDAR){await guardarProduccion({cx:cx,ctx:ctx,fecha:fecha,A:A,cfg:cfg,wb:wb,vtas:vtas,H:H,cmp:cmp},log);return;}
       var ix=null;try{ix=(await sb.from('plan_publicacion').select('resumen').eq('id','dias').maybeSingle()).data;}catch(e){}
       var dias=Object.keys((ix&&ix.resumen&&ix.resumen.fechas)||{}).sort(),ant=dias.filter(function(d){return d<fecha;}).pop();
       ctx.prevEst=new Map();ctx.prevFecha=null;
@@ -388,11 +407,94 @@
       CD.res={canc:H.canc?{lineas:H.canc.lineas,folios:H.canc.folios.size,cant:Math.round(H.canc.cant),lineas0107:H.canc.folios0107}:null,fecha:fecha,A:A,cmp:cmp,cc:cc,cCtl:cCtl,resN:resN,cfg:cfg,archivos:JSON.parse(JSON.stringify(CD.arch)),vtas:vtas};
       pintarRes();
       await guardarDia(log);
-      if($('cd-publicar')&&$('cd-publicar').checked)await publicar(ctx,cx,fecha,resN,wb,fa,log);
-      log.msg('🎉 Listo. Nada se guardó en las tablas de producción.');
+      if(!PRODUCCION&&$('cd-publicar')&&$('cd-publicar').checked)await publicar(ctx,cx,fecha,resN,wb,fa,log);
+      log.msg(PRODUCCION?'🎉 Ensayo terminado. No se guardó nada del día: para guardarlo usa «Guardar el día en el portal».':'🎉 Listo. Nada se guardó en las tablas de producción.');
     }catch(e){log.msg('❌ '+(e.message||e),'e');}
     finally{ocupado.cd=false;if(window.PRUEBAS)PRUEBAS.produccion=false;btns.forEach(function(b){b.disabled=false;});}
   };
+  // ══════════ PRODUCCIÓN: «Guardar el día» (lo que antes hacía el Excel maestro) ══════════
+  function libroBase(){var wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(CD.raw.base),'Base produccion');return wb;}
+  function libroDe(aoa){return{SheetNames:['h'],Sheets:{h:XLSX.utils.aoa_to_sheet(aoa)}};}
+  // Ventas del mes en curso → plan_ventas (solo las claves que cambian); la plantilla mensual las reemplaza al cerrar el mes
+  async function gVentasMes(vtas,log){
+    var emps=['SANVER','MAYOREO','MF'];
+    for(var i=0;i<emps.length;i++){var e=emps[i],v=CD.vta[e],o=vtas&&vtas[e];
+      if(!v||!o||o.guardado===false||!v.corte){if(v)log.msg('   ⚠️ Ventas '+e+': no se pasan a la venta del mes (revisa el aviso de arriba).','w');continue;}
+      var mes=v.corte.slice(0,7),pc=new Map();v.d.acum.forEach(function(q,k){pc.set(k,(function(){var x={};x[mes]=Math.round(q*10000)/10000;return x;})());});
+      var ex=await todo(function(){return sb.from('plan_ventas').select('clave,meses').eq('empresa',e).order('clave');});
+      var filas=P.mergeVentas(e,ex,{meses:[mes],porClave:pc}),ahora=new Date().toISOString();
+      if(filas.length)await enLotes('plan_ventas',filas.map(function(f){return Object.assign({},f,{actualizado_en:ahora});}),log,{onConflict:'empresa,clave'});
+      log.msg('   ✓ Venta del mes '+mes+' de '+(e==='MF'?'Mas Ferre':e==='MAYOREO'?'Mayoreo':'SANVER')+' al '+v.corte+': '+F(filas.length)+' claves actualizadas.');}
+  }
+  // Entregas directas del mes (RP01-07 + RP01-23) → plan_compras_ed; esos meses ya no los cambia la carga del Compras_por_ID
+  async function gED(ED,log){
+    if(!ED||!ED.meses||!ED.meses.length)return;
+    for(var i=0;i<ED.meses.length;i++){var ym=ED.meses[i],r=await sb.from('plan_compras_ed').delete().eq('mes',ym+'-01');if(r.error)throw new Error('plan_compras_ed: '+r.error.message);
+      var rows=[];ED.porClave.forEach(function(m,k){if(m[ym]>0)rows.push({clave:k,mes:ym+'-01',cantidad:Math.round(m[ym]*10000)/10000});});
+      if(rows.length)await enLotes('plan_compras_ed',rows,log);
+      log.msg('   ✓ Entregas directas de '+ym+' (RP01-07): '+F(rows.length)+' claves.');}
+    var c=await sb.from('plan_config').select('valor').eq('id','ed_rp0107').maybeSingle();var ms=new Set(((c.data&&c.data.valor&&c.data.valor.meses)||[]).concat(ED.meses));
+    await sb.from('plan_config').upsert({id:'ed_rp0107',valor:{meses:[...ms].sort(),actualizado:new Date().toISOString()},actualizado_en:new Date().toISOString()},{onConflict:'id'});
+  }
+  // Folios de entrada cancelados (RP01-24) → plan_config 'entradas_fuera' (los lee P.entradasFuera en OTIF y entradas reales)
+  async function gEntradasFuera(cfg,log){
+    if(!CD.D.rp0124)return;var f=[...C.foliosFuera(CD.D.rp0124,cfg)];
+    var r=await sb.from('plan_config').upsert({id:'entradas_fuera',valor:{folios:f,estatus:cfg.entradasFuera||[],actualizado:new Date().toISOString()},actualizado_en:new Date().toISOString()},{onConflict:'id'});
+    if(r.error)log.msg('   ⚠️ Entradas canceladas: '+r.error.message,'w');else{P._entFuera=f.length?new Set(f):null;log.msg('   ✓ Entradas canceladas (RP01-24): '+F(f.length)+' folios no cuentan en entradas reales ni OTIF.');}
+  }
+  // Entradas reales (RP01-07) → plan_recepciones_real, igual que la tarjeta «Entradas reales»
+  async function gRecReales(log){
+    var r=P.recepReales(libroDe(CD.raw.rp0107));if(!r.rows.length)return;
+    var ocs=new Set((await todo(function(){return sb.from('plan_oc_lineas').select('folio').order('folio').order('clave');})).map(function(x){return Number(x.folio);}));
+    var rows=r.rows.filter(function(x){return ocs.has(x.folio_oc);});
+    var d=await sb.from('plan_recepciones_real').delete().gte('fecha',r.desde).lte('fecha',r.hasta);if(d.error)throw new Error('plan_recepciones_real: '+d.error.message);
+    var ahora=new Date().toISOString();if(rows.length)await enLotes('plan_recepciones_real',rows.map(function(x){return Object.assign({},x,{cargado_en:ahora});}),log,{onConflict:'folio_rec,folio_oc,clave'});
+    log.msg('   ✓ Entradas reales (RP01-07) del '+r.desde+' al '+r.hasta+': '+F(rows.length)+' de OCs que sigue el portal.');
+  }
+  // Unidades de compra (RP03-08) → plan_unidades, igual que la tarjeta «Unidades de medida»
+  async function gUnidades(log){
+    var r=P.unidadesRP(CD.raw.rp0308);if(r.total<1000||!r.rows.length){log.msg('   ⚠️ Unidades RP03-08: el archivo parece incompleto; no se cambiaron.','w');return;}
+    var ahora=new Date().toISOString();
+    await enLotes('plan_unidades',r.rows.map(function(x){return{clave:x.clave,uni_compra:x.uni_compra,uni_min:x.uni_min,f_compra:x.factor,actualizado_en:ahora};}),log,{onConflict:'clave'});
+    var d=await sb.from('plan_unidades').delete().lt('actualizado_en',ahora);if(d.error)log.msg('   ⚠️ plan_unidades: '+d.error.message,'w');
+    log.msg('   ✓ Unidades de compra (RP03-08): '+F(r.rows.length)+' claves con unidad de compra distinta a la mínima.');
+  }
+  // Tableros (Histórico de Inventarios, Monitor, Back Orders, alarmas de Mi Resumen): los arma la página principal con el libro del día
+  async function tableros(wb2,fecha,log){
+    var W=window.parent;if(!W||W===window||typeof W.procesarExcel!=='function'){log.msg('⚠️ Abre esta pantalla desde el portal (Admin → Carga de información) para actualizar Histórico de Inventarios, Monitor, Back Orders y Mi Resumen.','w');return false;}
+    log.msg('📊 Actualizando Histórico de Inventarios, Monitor, Estatus Back Orders y alarmas de Mi Resumen…');
+    var pg=W.document.getElementById('prog'),visto=0,espejo=function(){if(!pg)return;var ls=pg.textContent.split('\n').filter(Boolean);for(;visto<ls.length;visto++)log.msg('   '+ls[visto]);};
+    var iv=setInterval(espejo,800),ok=false;
+    try{ok=await W.procesarExcel({name:'Carga del día '+fecha,size:0},{sintetico:true,wb:wb2,fecha:fecha});}finally{clearInterval(iv);espejo();}
+    return ok;
+  }
+  async function guardarProduccion(o,log){
+    var fecha=o.fecha,A=o.A,cfg=o.cfg,ctx=o.ctx;
+    log.msg('💾 Guardando el día '+fecha+' en el portal…');
+    await gVentasMes(o.vtas,log);
+    if(cfg.edFuente!=='compras'&&CD.edMes)await gED(CD.edMes,log);
+    await gEntradasFuera(cfg,log);
+    if(CD.raw.rp0107)try{await gRecReales(log);}catch(e){log.msg('   ⚠️ Entradas reales: '+(e.message||e),'w');}
+    if(CD.raw.rp0308)try{await gUnidades(log);}catch(e){log.msg('   ⚠️ Unidades: '+(e.message||e),'w');}
+    var wb=o.wb;if(CD.raw.base)XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(CD.raw.base),'Base produccion');
+    // claves fuera de indicadores y bono (exclusiones) + claves restringidas
+    var restr=new Set(o.cx.restr||[]),compDe=new Map(A.filas.map(function(r){return[Number(r.clave),r.comprador];}));
+    C.vigentes(cfg,fecha).filter(function(x){return x.tipo==='indicadores';}).forEach(function(x){var k=Number(x.valor);if(compDe.has(k))restr.add(k+'|'+P.norm(compDe.get(k)));});
+    log.msg('🧮 Cálculo diario del '+fecha+'…');
+    await cargaCalc(log,{wb:wb,cx:{ctx:ctx,restr:restr}});
+    if(!ULTIMO_CALC||ULTIMO_CALC.fecha!==fecha)throw new Error('el Cálculo diario no terminó para el '+fecha+'; no se actualizaron los tableros.');
+    // Detalle del día con el estatus y meses de inventario del portal (lo leen Histórico de Inventarios, Telegram y la consulta histórica)
+    var R=new Map(ULTIMO_CALC.res.map(function(r){return[Number(r.c),r];})),det=C.aoaDetalle(A);
+    for(var i=1;i<det.length;i++){var q=R.get(Number(det[i][1]));if(!q)continue;det[i][12]=q.mi==null?'':q.mi;det[i][13]=q.est||'';}
+    var wb2=XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb2,XLSX.utils.aoa_to_sheet(det),'Detalle');
+    XLSX.utils.book_append_sheet(wb2,wb.Sheets['RP01-23 Ordenes de Compra'],'RP01-23 Ordenes de Compra');
+    XLSX.utils.book_append_sheet(wb2,wb.Sheets['Productos Incluidos en'],'Productos Incluidos en');
+    var ok=await tableros(wb2,fecha,log);
+    CD.res={canc:o.H&&o.H.canc?{lineas:o.H.canc.lineas,folios:o.H.canc.folios.size,cant:Math.round(o.H.canc.cant),lineas0107:o.H.canc.folios0107}:null,fecha:fecha,A:A,cmp:o.cmp,cc:null,cCtl:null,resN:ULTIMO_CALC.res,cfg:cfg,archivos:JSON.parse(JSON.stringify(CD.arch)),vtas:o.vtas,guardado:true};
+    pintarRes();await guardarDia(log);
+    log.msg(ok?'🎉 Listo. El día '+fecha+' quedó guardado y publicado en todo el portal.':'⚠️ El cálculo del '+fecha+' quedó guardado y publicado en Planeación, pero los tableros no terminaron: revisa el mensaje de arriba.',ok?'':'w');
+  }
   // ── Publicar el cálculo de la carga nueva para que las páginas de prueba lo muestren (lab_carga_archivo; pruebas_guard.js lo sirve) ──
   async function gz64(obj){var b=await new Response(new Blob([JSON.stringify(obj)]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer();
     var u=new Uint8Array(b),s='';for(var i=0;i<u.length;i+=0x8000)s+=String.fromCharCode.apply(null,u.subarray(i,i+0x8000));return btoa(s);}
@@ -462,7 +564,7 @@
     $('cd-res').innerHTML=h;
   }
   async function pintarPublicados(){
-    var el=$('cd-pub');if(!el)return;
+    var el=$('cd-pub');if(!el||PRODUCCION)return;
     try{var r=await sb.from('lab_carga_archivo').select('tipo,datos').in('tipo',['pub_dias','pub_estado']);if(r.error)throw r.error;
       var o={};(r.data||[]).forEach(function(x){o[x.tipo]=x.datos;});var fs=Object.keys((o.pub_dias&&o.pub_dias.fechas)||{}).sort().reverse(),act=o.pub_estado&&o.pub_estado.fecha;
       el.innerHTML=fs.length?'<p class="d"><b>Días publicados para las páginas de prueba:</b> '+fs.map(function(f){var x=o.pub_dias.fechas[f];return E(f)+(f===act?' <b>(el que se muestra)</b>':'')+' · '+F(x.n)+' claves <a href="#" onclick="cdQuitarPub(\''+f+'\');return false">quitar</a>';}).join(' &nbsp;|&nbsp; ')+'</p>':'<p class="d">Todavía no hay días publicados para las páginas de prueba.</p>';}
