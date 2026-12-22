@@ -67,6 +67,7 @@
     ['rotTrasCompra','opc','Rotación de una clave que ya tuvo su primera compra','',[['tiempos','La del archivo de tiempos'],['nuevos','NUEVOS durante los primeros días']]],
     ['diasNuevos','num','Días como NUEVOS después de la primera compra','Solo si arriba eliges NUEVOS.'],
     ['sinEntradaCedi','si','Sin entrada al CEDI = SIN COMPRA (fuera de faltantes, riesgo y bono)','Con el RP01-07 histórico: una clave que nunca ha tenido entrada al CEDI (solo entregas directas, insumos de implementación o claves nuevas que no han llegado) no cuenta hasta su primera entrada.'],
+    ['insumosConPropuesta','si','Insumos sin entrada al CEDI llevan propuesta','Las claves sin ninguna entrada ni OC al CEDI (insumos de producción, implementaciones) quedan fuera de faltantes, riesgo y bono, pero sí llevan propuesta de compra. Las de solo entrega directa y las de OC pedida sin recibir no llevan propuesta.'],
     ['cuentanSinEntrada','lista','Claves que sí cuentan aunque no tengan entrada al CEDI','Por ejemplo, claves que se compraron antes de 2023 y siguen vendiéndose de su existencia.'],
     ['edFuente','opc','De dónde salen las entregas directas del mes','RP01-07: las entradas del día con la observación de su OC (RP01-23). Compras_por_ID: el archivo mensual armado, como antes.',[['rp0107','RP01-07 + observación del RP01-23'],['compras','Compras_por_ID (mensual)']]],
     ['edNoFrases','lista','Frases de la observación que NO son entrega directa','Se quitan de la observación de la OC antes de buscar sucursales o lugares. Ej.: «PINTURAS VINILICAS» (descuento en especie, no la sucursal Pinturas), «ROXANA MARTINEZ» (persona, no la sucursal Martínez).'],
@@ -200,6 +201,8 @@
             if(!rb.error)CD.guard.base_prod={filas:bp.length,cargado_en:new Date().toISOString()};
             log.msg('   ✓ Base producción: '+F(new Set(bp.map(function(x){return x[0];})).size)+' productos'+(rb.error?' (no se guardó para los siguientes días: '+rb.error.message+')':' · guardada: se usa hasta que subas otra'));}}
         if(!n){var vdia=C.leerVentaDiaria(hs);if(vdia){n++;await cargarVentaDiaria(vdia,f.name,log);continue;}}
+        if(!n&&f.size>25*1048576&&/RP\s*0?1.?0?7|COMPRAS.?POR.?ID/i.test(f.name)){
+          log.msg('   ⚠️ El archivo es muy grande para que el navegador lo lea completo ('+(f.size/1048576).toFixed(0)+' MB comprimido; adentro trae cientos de MB). Usa el archivo reducido (solo las columnas FOLIO, FECHA REC, FOLIO OC, CLAVE, UNIDAD, PZAS X UNIDAD, COMPRADOR y CANT REC) o guárdalo como CSV con esas columnas, y arrástralo otra vez. No se guardó nada.','w');continue;}
         if(!n){var dest=destinoPeriodico(f.name,nombres);
           if(dest){var inp=$(dest[0]);try{var dt=new DataTransfer();dt.items.add(f);inp.files=dt.files;}catch(e){}
             var card=inp.closest('.card');if(card){card.style.outline='3px solid #f5a623';card.style.outlineOffset='2px';setTimeout(function(){card.style.outline='';},15000);}
@@ -400,6 +403,7 @@
       var H=await historial(ctx,fecha,log);
       log.msg('🧩 Armando el día '+fecha+' con los reportes…');await pausa();
       var A=C.armar(CD.D,cfg,fecha,H);
+      ctx.scSug=new Set(A.insumos||[]);
       log.msg('   '+F(A.filas.length)+' claves · fuera por estatus '+F(A.fuera.estatus)+' · sin archivo de tiempos '+F(A.fuera.tiempos)+(A.fuera.excluida?' · excluidas '+A.fuera.excluida:'')+' · SIN COMPRA '+F(A.sinCompra.length));
       if(A.fuera.tiemposMov&&A.fuera.tiemposMov.length)log.msg('⚠️ '+F(A.fuera.tiemposMov.length)+' claves con estatus de compra, existencia o BO no vienen en el archivo de tiempos y no entran al cálculo: '+A.fuera.tiemposMov.slice(0,30).join(', ')+(A.fuera.tiemposMov.length>30?'…':'')+'. Si son altas nuevas, sube el archivo de tiempos actualizado.','w');
       log.msg('   BO: '+F(A.boInfo.lineas)+' líneas con pendiente'+(A.boInfo.fueraSuc?' · '+F(A.boInfo.fueraSuc)+' de otras sucursales':'')+(A.boInfo.fueraProv?' · '+F(A.boInfo.fueraProv)+' de proveedores fuera':'')+(A.boInfo.fueraED?' · '+F(A.boInfo.fueraED)+' de entrega directa':'')+(A.boInfo.fueraOC?' · '+F(A.boInfo.fueraOC)+' de OCs excluidas':''));
@@ -407,6 +411,7 @@
       if(H.entCedi&&cfg.sinEntradaCedi){var mot={},conEx=0;A.filas.forEach(function(r){if(r.rot!=='SIN COMPRA')return;mot[r.motivoRot]=(mot[r.motivoRot]||0)+1;if(r.ex>0)conEx++;});
         var tot=Object.keys(mot).reduce(function(a,k){return a+mot[k];},0);
         if(tot)log.msg('🏷️ SIN COMPRA (no cuentan en faltantes, riesgo ni bono): '+F(tot)+' claves · '+Object.keys(mot).map(function(k){return k+' '+F(mot[k]);}).join(' · ')+' · '+F(conEx)+' de ellas con existencia. Lista en el Excel de diferencias, hoja «Detalle armado» (columna del motivo). Si alguna sí debe contar, ponla en Variables → «Claves que sí cuentan aunque no tengan entrada al CEDI».');}
+        if(A.insumos&&A.insumos.length)log.msg('   🧪 '+F(A.insumos.length)+' de ellas (sin ninguna entrada ni OC al CEDI: insumos, implementaciones) sí llevan propuesta de compra; no cuentan en faltantes, riesgo ni bono.');
       // Producción ese día
       log.msg(PRODUCCION?'📥 Leyendo el Detalle guardado del '+fecha+' (si ya se cargó), para comparar…':'📥 Leyendo lo que producción guardó del Excel maestro del '+fecha+'…');
       var det=await todo(function(){return sb.from('detalle_diario').select('clave,nombre,marca,unidad,clasificacion,existencias,grupo,comprador,rotacion,t_entrega,obj_meses,estatus,back_order').eq('fecha',fecha).order('clave');});
@@ -490,6 +495,12 @@
     var r=await sb.from('plan_config').upsert({id:'entradas_fuera',valor:{folios:f,estatus:cfg.entradasFuera||[],actualizado:new Date().toISOString()},actualizado_en:new Date().toISOString()},{onConflict:'id'});
     if(r.error)log.msg('   ⚠️ Entradas canceladas: '+r.error.message,'w');else{P._entFuera=f.length?new Set(f):null;log.msg('   ✓ Entradas canceladas (RP01-24): '+F(f.length)+' folios no cuentan en entradas reales ni OTIF.');}
   }
+  // Insumos SIN COMPRA que sí llevan propuesta → plan_config 'sc_con_propuesta' (lo lee el Cálculo diario cuando se corre aparte)
+  async function gInsumos(A,log){
+    var k=A.insumos||[];
+    var r=await sb.from('plan_config').upsert({id:'sc_con_propuesta',valor:{claves:k,actualizado:new Date().toISOString()},actualizado_en:new Date().toISOString()},{onConflict:'id'});
+    if(r.error)log.msg('   ⚠️ Insumos con propuesta: '+r.error.message,'w');else log.msg('   ✓ Insumos sin entrada al CEDI con propuesta: '+F(k.length)+' claves.');
+  }
   // Entradas reales (RP01-07) → plan_recepciones_real, igual que la tarjeta «Entradas reales»
   async function gRecReales(log){
     var r=P.recepReales(libroDe(CD.raw.rp0107));if(!r.rows.length)return;
@@ -522,6 +533,7 @@
     await gVentasMes(o.vtas,log);
     if(cfg.edFuente!=='compras'&&CD.edMes)await gED(CD.edMes,log);
     await gEntradasFuera(cfg,log);
+    await gInsumos(A,log);
     if(CD.raw.rp0107)try{await gRecReales(log);}catch(e){log.msg('   ⚠️ Entradas reales: '+(e.message||e),'w');}
     if(CD.raw.rp0308)try{await gUnidades(log);}catch(e){log.msg('   ⚠️ Unidades: '+(e.message||e),'w');}
     var wb=o.wb;if(CD.raw.base)XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(CD.raw.base),'Base produccion');

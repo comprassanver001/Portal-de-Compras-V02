@@ -48,6 +48,7 @@
     sinCompra:true,         // SIN COMPRA lo calcula el portal con su historial (OCs, entradas, compras ED, existencia, BO y venta)
     sinEntradaCedi:true,    // con el historial de entradas (RP01-07 desde 2023): sin ninguna entrada al CEDI = SIN COMPRA (fuera de faltantes, riesgo y bono) hasta su primera entrada
     cuentanSinEntrada:[],   // claves que sí cuentan aunque no tengan entrada al CEDI
+    insumosConPropuesta:true,// las SIN COMPRA sin ninguna entrada ni OC al CEDI (insumos de producción, implementaciones) sí llevan propuesta; las de entrega directa y las de OC pedida no
     rotTrasCompra:'tiempos',// rotación de una clave que ya tuvo compra: 'tiempos' = la del archivo · 'nuevos' = NUEVOS los primeros días
     diasNuevos:90,
     comprador:'rp0609',     // de dónde sale el comprador: 'rp0609' o 'tiempos'
@@ -274,7 +275,7 @@
       var u=R.get(l.clave),f=u&&u.pzComp>0&&u.pzMin>0?u.pzComp/u.pzMin:1;
       bo.set(l.clave,(bo.get(l.clave)||0)+l.pend*f);boInfo.lineas++;
     });
-    var filas=[],sc=[],fuera={estatus:0,tiempos:0,excluida:0,tiemposMov:[]};
+    var filas=[],sc=[],ins=[],fuera={estatus:0,tiempos:0,excluida:0,tiemposMov:[]};
     R.forEach(function(u,k){
       if(est.size&&!est.has(u.estC)){fuera.estatus++;return;}
       var t=T.get(k);if(cfg.soloTiempos&&!t){fuera.tiempos++;if((Number(u.ex)||0)>=1||bo.get(k)>0)fuera.tiemposMov.push(k);return;}
@@ -292,7 +293,8 @@
         if(cfg.sinEntradaCedi&&H.entCedi){
           // Regla de Fernando (22-dic): una clave solo cuenta como faltante o riesgo de SANVER si alguna vez tuvo entrada al CEDI
           // (OC que no es entrega directa). Solo entregas directas, insumos de implementación o claves nuevas aún sin recibir = SIN COMPRA.
-          if(!H.entCedi.has(k)&&forz.indexOf(k)<0){fueraSC=true;motivo=(H.ent&&H.ent.has(k))||(H.ed&&H.ed.has(k))?'solo entregas directas (sin entrada al CEDI)':(b>0?'OC al CEDI pedida, sin entrada todavía':'sin entrada al CEDI');}
+          if(!H.entCedi.has(k)&&forz.indexOf(k)<0){fueraSC=true;motivo=(H.ent&&H.ent.has(k))||(H.ed&&H.ed.has(k))?'solo entregas directas (sin entrada al CEDI)':(b>0?'OC al CEDI pedida, sin entrada todavía':'sin entrada al CEDI');
+            if(cfg.insumosConPropuesta&&motivo==='sin entrada al CEDI'){motivo='sin entrada al CEDI (insumo o implementación: lleva propuesta)';ins.push(k);}}
         }else{
           var compro=(H.oc&&H.oc.has(k))||(H.ent&&H.ent.has(k))||(H.ed&&H.ed.has(k))||ex>0||b>0||(H.venta&&H.venta.has(k));
           if(!compro){fueraSC=true;motivo='sin OC, entrada, compra ED, existencia, BO ni venta';}}
@@ -307,7 +309,7 @@
     if(D.tiempos&&D.tiempos.duplicadas&&D.tiempos.duplicadas.length)av.push('El archivo de tiempos trae claves repetidas: '+D.tiempos.duplicadas.slice(0,10).join(', '));
     var nBV=filas.filter(function(r){return r.bajoBV;}).length;if(nBV)av.push(nBV+' claves con existencia que no completa 1 unidad básica de venta: cuentan como 0 (faltante). Están en el Excel de diferencias, hoja «Detalle armado».');
     var sinComp=filas.filter(function(r){return!r.comprador;}).length;if(sinComp)av.push(sinComp+' claves sin comprador (no vienen en el RP06-09 ni en tiempos)');
-    return{filas:filas,bo:bo,boInfo:boInfo,fuera:fuera,sinCompra:sc,porFolio:porFolio,avisos:av,cfg:cfg};
+    return{filas:filas,bo:bo,boInfo:boInfo,fuera:fuera,sinCompra:sc,insumos:ins,porFolio:porFolio,avisos:av,cfg:cfg};
   };
 
   // Hojas virtuales con el formato del Excel maestro, para que el cálculo diario las lea igual (P.detalle, P.ocLineas, P.ocEncabezados)

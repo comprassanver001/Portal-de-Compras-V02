@@ -7,7 +7,7 @@
 <title>Propuestas de compra</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
-<script src="plan_logica.js?v=20261220a" charset="utf-8"></script>
+<script src="plan_logica.js?v=20261222b" charset="utf-8"></script>
 <script src="lab_bo.js?v=20261125b" charset="utf-8"></script>
 <script src="lab_aplicar.js?v=20261215a" charset="utf-8"></script>
 <script src="plan_ms.js?v=20261105a" charset="utf-8"></script>
@@ -360,7 +360,7 @@ const NF=[['n-prov',r=>provNom(r.c)],['n-ori',r=>oriDe(r.c)],['n-marca',r=>r.m||
 let NF_OK=false;
 function montarNF(){if(NF_OK||!window.MS)return;NF_OK=true;[['n-prov','Proveedor','Todos'],['n-ori','Origen recolección','Todos'],['n-marca','Marca','Todas'],['n-est','Estatus','Todos'],['n-niv','Nivel de riesgo','Todos'],['n-grupo','Grupo','Todos'],['n-rot','Rotación','Todas']].forEach(([id,t,todos])=>MS.mount(id,{t,todos,on:()=>pintarNueva()}));}
 // Claves resurtibles sin historial (nunca compradas o nunca vendidas): sí salen para que el comprador decida si se compran
-function sinHist(r){if(!r)return null;if(r.rot==='SIN COMPRA'||r.est==='SIN COMPRA')return 'nunca se ha comprado';if(r.est==='NUEVA'||(!(r.A>0)&&!(r.P>0)&&!(r.D>0)))return 'sin ventas ni consumo';return null;}
+function sinHist(r){if(!r||r.ins)return null;if(r.rot==='SIN COMPRA'||r.est==='SIN COMPRA')return 'nunca se ha comprado';if(r.est==='NUEVA'||(!(r.A>0)&&!(r.P>0)&&!(r.D>0)))return 'sin ventas ni consumo';return null;}
 function histChip(r){const t=sinHist(r);return t?'<div class="chip s-SIN" style="margin-top:3px;white-space:normal" title="No tiene historial de ventas, consumo o compra: la propuesta del portal no aplica; decide la cantidad con otra referencia">🆕 Sin historial: '+t+'</div>':'';}
 // Con o sin BO en la lista de Nueva propuesta (default: sin BO). Estatus, nivel y propuestas siguen la opción.
 const nBO=()=>{const x=$('n-bo');return !!x&&x.value==='1';};
@@ -378,7 +378,7 @@ function candBase(){
   const comp=COMPRADORES.includes(quien())?quien():$('f-comp').value;const modo=$('n-modo').value,q=($('n-q').value||'').trim().toUpperCase();
   const tp=tipoN();
   // Nacional o Importación: solo claves dadas de alta como compra nacional e importación; «por pedir» = con propuesta de ese tipo
-  return [...S.byClave.values()].filter(r=>!tp||esDual(r.c)).map(vistaN).filter(r=>!r.pr&&!P.esProd(r)&&(!comp||r.comp===comp)&&(modo==='todas'||(tp?conProp(r):((r.est==='RIESGO'||r.est==='FALTANTE')&&conProp(r))||(sinHist(r)&&!(r.ex>0))))
+  return [...S.byClave.values()].filter(r=>!tp||esDual(r.c)).map(vistaN).filter(r=>!r.pr&&!P.esProd(r)&&(!comp||r.comp===comp)&&(modo==='todas'||(tp?conProp(r):((r.est==='RIESGO'||r.est==='FALTANTE'||r.ins)&&conProp(r))||(sinHist(r)&&!(r.ex>0))))
     &&(!q||String(r.c).startsWith(q)||(r.n||'').toUpperCase().includes(q)||(r.m||'').toUpperCase().includes(q))).sort((a,b)=>P.nivRank(a)-P.nivRank(b)||(a.dA??a.mi??-1)-(b.dA??b.mi??-1));
 }
 function pintarNueva(){
@@ -397,7 +397,7 @@ function cuentaNueva(){const c=claveNueva();const no=c.filter(k=>!S.byClave.has(
 // Lo que se congela del portal por clave
 function snap(r){
   const ocs=(S.ocs[r.c]||S.ocs[String(r.c)]||[]).filter(o=>!o[4]).length;
-  return{n:r.n,m:r.m||'',u:r.u||'',comp:r.comp,rot:r.rot,est:r.est,ex:r.ex,exC:r.exC??null,rs:r.rs||0,rsD:r.rsD||null,bo:r.bo,boT:r.boT,A:r.A,P:r.P,D:r.D,bD:r.bD||null,N:r.N||null,nA:r.nA??null,nP:r.nP??null,lt:r.lt,pm:r.pm,sA:r.sA,sP:r.sP,s:r.s,sE:r.sE,eT:r.eT||null,mi:r.mi,nv:r.nv||null,dA:r.dA??null,fAg:r.fAg||null,se:r.se||0,mfM:r.mfM??null,mfF:r.mfF||0,mfX:r.mfX??null,mfB:r.mfB??null,ocs,...(esDual(r.c)?{dual:S.dual.get(Number(r.c))}:{})};
+  return{n:r.n,m:r.m||'',u:r.u||'',comp:r.comp,rot:r.rot,ins:r.ins||0,est:r.est,ex:r.ex,exC:r.exC??null,rs:r.rs||0,rsD:r.rsD||null,bo:r.bo,boT:r.boT,A:r.A,P:r.P,D:r.D,bD:r.bD||null,N:r.N||null,nA:r.nA??null,nP:r.nP??null,lt:r.lt,pm:r.pm,sA:r.sA,sP:r.sP,s:r.s,sE:r.sE,eT:r.eT||null,mi:r.mi,nv:r.nv||null,dA:r.dA??null,fAg:r.fAg||null,se:r.se||0,mfM:r.mfM??null,mfF:r.mfF||0,mfX:r.mfX??null,mfB:r.mfB??null,ocs,...(esDual(r.c)?{dual:S.dual.get(Number(r.c))}:{})};
 }
 async function crearFolio(){
   const tp=tipoN();let claves=claveNueva().filter(k=>S.byClave.has(k));

@@ -7,7 +7,7 @@
 <title>Calendario de pedidos</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
-<script src="plan_logica.js?v=20261220a" charset="utf-8"></script>
+<script src="plan_logica.js?v=20261222b" charset="utf-8"></script>
 <script src="lab_bo.js?v=20261125b" charset="utf-8"></script>
 <script src="lab_aplicar.js?v=20261215a" charset="utf-8"></script>
 <script src="plan_ms.js?v=20261105a" charset="utf-8"></script>
@@ -233,7 +233,7 @@ function gruposVisibles(){
 }
 // ── Claves resurtibles sin historial (nunca compradas o sin ventas/consumo) con existencia 0 ──
 // No entran al cálculo de pedidos (no tienen consumo para proyectar), pero se listan para que el comprador decida si se piden.
-function sinHist(r){if(!r)return null;if(r.rot==='SIN COMPRA'||r.est==='SIN COMPRA')return 'nunca se ha comprado';if(r.est==='NUEVA'||(!(r.A>0)&&!(r.P>0)&&!(r.D>0)))return 'sin ventas ni consumo';return null;}
+function sinHist(r){if(!r||r.ins)return null;if(r.rot==='SIN COMPRA'||r.est==='SIN COMPRA')return 'nunca se ha comprado';if(r.est==='NUEVA'||(!(r.A>0)&&!(r.P>0)&&!(r.D>0)))return 'sin ventas ni consumo';return null;}
 function grupoDe(r){const ag=$('f-ag').value,k=Number(r.c);return ag==='MARCA'?(r.m||'SIN MARCA'):ag==='GRUPO'?(r.g||'SIN GRUPO'):ag==='COMPRADOR'?(r.comp||'SIN COMPRADOR'):ag==='ORIGEN'?((S.F.origen.get(k))||'SIN ORIGEN DE RECOLECCIÓN'):((S.F.prov.get(k)||{}).p||('MARCA '+(r.m||'SIN MARCA')));}
 function clavesSH(){const q=($('f-q').value||'').trim().toUpperCase();return filasFiltradas().filter(r=>sinHist(r)&&!(r.ex>0)&&(!q||String(r.c).startsWith(q)||(r.n||'').toUpperCase().includes(q)||grupoDe(r).toUpperCase().includes(q)));}
 function shPorGrupo(){const m=new Map();clavesSH().forEach(r=>{const g=grupoDe(r);(m.get(g)||m.set(g,[]).get(g)).push(r);});return [...m.entries()].sort((a,b)=>b[1].length-a[1].length||a[0].localeCompare(b[0]));}

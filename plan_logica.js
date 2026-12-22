@@ -241,6 +241,8 @@ P.R={ED_DESDE:'2024-01',ED_HASTA:'2099-12',ANIO_LIMPIO:'2026-01',DIAS_AGOTADO:16
      FACT_ENTREGA:1.4,FACT_MAX:1.4,EXCLUIR_ROT:['SIN COMPRA','NUEVOS'],
      // Rotaciones sin propuesta de compra (oct-2026: NUEVOS sí lleva propuesta si tiene consumo, igual que en Propuestas de compra)
      SIN_SUG_ROT:['SIN COMPRA']};
+// SIN COMPRA sin propuesta, salvo los insumos sin entrada al CEDI (ins=1): no cuentan en faltantes, riesgo ni bono, pero sí llevan propuesta
+P.sinSug=r=>!!r&&P.R.SIN_SUG_ROT.includes(r.rot)&&!r.ins;
 // Riesgo con margen (oct-2026): una clave ENTRA a riesgo con menos de T. entrega × 1.2 y solo SALE cuando pasa de T. entrega × 1.4.
 // Entre 1.2 y 1.4 conserva el estatus del día anterior (evita que brinque de riesgo a óptimo y regrese por unas piezas).
 // Sobre inventario: más de Objetivo × 1.4 (sin cambio). Los meses de inventario NO cuentan el BO.
@@ -498,10 +500,11 @@ P.calcularDia=(fecha,filas,ctx)=>{
     // BO del CEDI: se quita la parte que es de OCs de entrega directa a sucursal (no llega al CEDI)
     const fr=ctx.boFrac&&ctx.boFrac.has(k)?ctx.boFrac.get(k):1;const bo=Math.max(0,Math.round((d.bo*fr-(rg?rg.qBo:0))*10000)/10000);
     const llS=ll?ll.sobra:0;
-    const sug=X=>X==null||P.R.SIN_SUG_ROT.includes(d.rot)?null:Math.max(0,P.ceil3(X*(lt+pm)-(d.ex+bo)-llS));
+    const ins=d.rot==='SIN COMPRA'&&ctx.scSug&&ctx.scSug.has(Number(k))?1:0,noSug=P.R.SIN_SUG_ROT.includes(d.rot)&&!ins;
+    const sug=X=>X==null||noSug?null:Math.max(0,P.ceil3(X*(lt+pm)-(d.ex+bo)-llS));
     const s=sug(D);const e=P.empaque(s,ctx.emp.get(k),d.unidad);
     // Propuesta SIN restar el BO (vista «Sin BO», la de default en el portal)
-    const s0=D==null||P.R.SIN_SUG_ROT.includes(d.rot)?null:Math.max(0,P.ceil3(D*(lt+pm)-d.ex-llS));const e0=bo>0?P.empaque(s0,ctx.emp.get(k),d.unidad):e;
+    const s0=D==null||noSug?null:Math.max(0,P.ceil3(D*(lt+pm)-d.ex-llS));const e0=bo>0?P.empaque(s0,ctx.emp.get(k),d.unidad):e;
     // MF
     const smf=P.serie(cut(ctx.ventas.MF.get(k)),null);
     const apm=P.antPron(smf.s,ref,N,m=>ctx.agot.has('MF|'+k+'|'+m),uM,ctx.primero&&ctx.primero.MF);
@@ -514,7 +517,7 @@ P.calcularDia=(fecha,filas,ctx)=>{
     const r1=x=>x==null?null:Math.round(x*10)/10;
     const notas=[...(ll?['llenado de tiendas: en 12 meses se mandaron '+ll.dist12+' a tiendas y vendieron '+ll.mf12+' (mayoreo '+ll.my12+'); MF tiene '+ll.inv+' con base '+ll.mb+'. Demanda con lo que se vende al cliente (mayoreo + venta de las tiendas); propuesta − '+ll.sobra+' que las tiendas tienen arriba de su número base']:[]),...(sv.ed.length?['ED restada '+sv.ed.join(',')]:[]),...ap.notas,...(ap.I!=null?['venta intermitente: demanda = promedio 12 meses']:ap.P==null&&ap.A!=null?['sin pronóstico válido: demanda = antecedente']:ap.A==null&&ap.P!=null?['sin antecedente válido: demanda = pronóstico']:[]),...(e.nota?[e.nota]:[]),...(!hv0&&!(D>0)&&d.ex>0?['nunca se ha vendido'+(pexOk?'; con existencia desde '+pexOk+' ('+dsx+' días)':'; primera vez con existencia')]:[]),...(ctx.prodCons&&ctx.prodCons.has(k)?['incluye consumo de producción de '+ctx.prodCons.get(k).map(x=>x[0]).join(', ')]:[]),...(su?['incluye historial de '+su.map(x=>x.o+(x.cv&&x.cv!==1?' ×'+x.cv:'')+(x.f/(x.cv||1)<1?' ('+Math.round(x.f/(x.cv||1)*100)+'%)':'')).join(', ')]:[]),...(ctx.sustOmit&&ctx.sustOmit.some(z=>z[0]===k)?['NO suma la venta de '+ctx.sustOmit.filter(z=>z[0]===k).map(z=>z[1]).join(', ')+': su venta es de otra escala (unidad distinta); captura el factor de conversión en el archivo de sustituciones']:[]),...(rg?['incluye '+rg.q+' en resguardo con '+rg.det.map(x=>x[0]).join(', ')+(rg.qBo?' ('+rg.qBo+' descontado del BO)':'')]:[])];
     const eX=(X,pr)=>X==null?null:P.estatus(d.rot,d.ex,X,lt,pm,pr,hv);
-    out.push({c:k,n:d.nombre,m:d.marca||'',abc:d.abc||'',comp:d.comprador,rot:d.rot,g:d.grupo,u:d.unidad,lt,pm,N,ex:d.ex,exC:d0.ex,rs:rg?rg.q:0,rsBo:rg?rg.qBo:0,rsD:rg?rg.det:null,bo,boT:d.bo,eA:eX(ap.A,pv.eA),eP:eX(ap.P,pv.eP),
+    out.push({c:k,n:d.nombre,m:d.marca||'',abc:d.abc||'',comp:d.comprador,rot:d.rot,...(ins?{ins:1}:{}),g:d.grupo,u:d.unidad,lt,pm,N,ex:d.ex,exC:d0.ex,rs:rg?rg.q:0,rsBo:rg?rg.qBo:0,rsD:rg?rg.det:null,bo,boT:d.bo,eA:eX(ap.A,pv.eA),eP:eX(ap.P,pv.eP),
       A:r1(ap.A),P:r1(ap.P),D:Math.round(D*10000)/10000,Dp:r1(Dprom),bD:irr?'IRREGULAR 12 MESES':br.b==='INTER'?'INTERMITENTE 12 MESES':br.b==='ANT'?'ANTECEDENTE':br.b==='PRON'?'PRONÓSTICO':'SIN VENTAS',pr:P.esProd(d)?1:0,bp:ctx.bom&&ctx.bom.get(k)||null,bDx:irr?'venta irregular: '+(irr.b==='ANT'?'el antecedente':irr.b==='PRON'?'el pronóstico':'la base')+' ('+(Math.round((irr.c||0)*10)/10)+') se aleja más de '+P.R.IRREG+' veces del promedio de 12 meses ('+(Math.round(ap.W*10)/10)+'), se usa el promedio':br.por,hv:hv?1:0,pex:pexOk,su:su?su.map(x=>[x.o,x.f]):null,mi:D>0?Math.round(d.ex/D*100)/100:null,miB:D>0?Math.round((d.ex+bo)/D*100)/100:null,est,estX:d.estX,
       sA:sug(ap.A),sP:sug(ap.P),s,sE:e.ok?e.q:null,eT:e.ok?e.tipo:null,s0,sE0:e0.ok?e0.q:null,
       mfA:r1(apm.A),mfP:r1(apm.P),mfD:r1(Dm),mfI:inv,mfM:mm==null?null:Math.round(mm*100)/100,
@@ -568,7 +571,7 @@ P.nivChip=r=>{if(!r)return'';
 // FALTANTE pero «cubierta con BO»: su nivel y fecha se calculan con lo que alcanza el BO.
 P.R.BO_DEF=false;
 P.boEtq=c=>c?'con BO':'sin BO';
-P.sugX=(r,X,conBO)=>X==null||P.R.SIN_SUG_ROT.includes(r.rot)?null:Math.max(0,P.ceil3(Number(X)*((Number(r.lt)||0)+(Number(r.pm)||0))-((Number(r.ex)||0)+(conBO?Math.max(0,Number(r.bo)||0):0))));
+P.sugX=(r,X,conBO)=>X==null||P.sinSug(r)?null:Math.max(0,P.ceil3(Number(X)*((Number(r.lt)||0)+(Number(r.pm)||0))-((Number(r.ex)||0)+(conBO?Math.max(0,Number(r.bo)||0):0))));
 P.vistaBO=(r,conBO,fecha)=>{
   if(!r)return r;
   const bo=Math.max(0,Number(r.bo)||0),ex=Number(r.ex)||0,D=Number(r.D)||0,lt=Number(r.lt)||0,pm=Number(r.pm)||0;
@@ -1074,7 +1077,7 @@ P.baseRec=p=>{
 // Compra nacional / importación (nov-2026): xd = piezas que cubren aparte (stock del proveedor nacional en la de importación),
 // mc = múltiplo por contenedor (redondeo hacia arriba), tope = máximo que se puede pedir (stock del proveedor nacional).
 P.propSug=(p,c,conBO)=>{
-  if(!(c>0)||P.R.SIN_SUG_ROT.includes(p.rot))return null;
+  if(!(c>0)||P.sinSug(p))return null;
   let q=Math.max(0,P.ceil3(c*((Number(p.lt)||0)+(Number(p.pm)||0))-((Number(p.ex)||0)+(conBO===false?0:(Number(p.bo)||0))+(Number(p.xd)||0))));
   const mc=Number(p.mc)||0;if(mc>0&&q>0)q=P.ceil3(q/mc)*mc;
   if(p.tope!=null&&q>Number(p.tope))q=Math.max(0,Math.floor(Number(p.tope)));
@@ -1233,7 +1236,7 @@ P.calendario=(filas,o)=>{
   const regla=g=>ag==='PROV'?reglas.get(P.provKey(g))||null:null;
   const G=new Map(),NOM=new Map();
   (filas||[]).forEach(r=>{
-    if(r.pr||P.esProd(r)||P.R.SIN_SUG_ROT.includes(r.rot))return;const D=Number(P.baseRec(r).c)||0;if(!(D>0)||D<P.R.D_MIN)return;
+    if(r.pr||P.esProd(r)||P.sinSug(r))return;const D=Number(P.baseRec(r).c)||0;if(!(D>0)||D<P.R.D_MIN)return;
     const k=Number(r.c),pv=prov.get(k)||{p:'MARCA '+(r.m||'SIN MARCA'),o:'MARCA'};
     // por proveedor se agrupa con la llave (sin SA DE CV, puntos, mayúsculas) y se muestra el nombre más usado
     const g=ag==='MARCA'?(r.m||'SIN MARCA'):ag==='GRUPO'?(r.g||'SIN GRUPO'):ag==='COMPRADOR'?(r.comp||'SIN COMPRADOR'):ag==='ORIGEN'?((o.origen&&o.origen.get(k))||'SIN ORIGEN DE RECOLECCIÓN'):P.provKey(pv.p);
