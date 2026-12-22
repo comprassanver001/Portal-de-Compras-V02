@@ -261,8 +261,9 @@
     var exClave=new Set(X.filter(function(x){return x.tipo==='clave';}).map(function(x){return Number(x.valor);}));
     var exOC=new Set(X.filter(function(x){return x.tipo==='oc';}).map(function(x){return Number(x.valor);}));
     var exInd=new Set(X.filter(function(x){return x.tipo==='indicadores';}).map(function(x){return Number(x.valor);}));
-    var noC=(cfg.noCuentanConEntrada||[]).map(Number).filter(function(x){return x>0;});
-    var forz=(cfg.cuentanSinEntrada||[]).map(Number).filter(function(x){return x>0;});
+    // listas de claves: acepta comas, espacios, punto y coma o saltos de línea
+    var lc=function(l){var o=[];(l||[]).forEach(function(v){String(v).split(/[\s,;]+/).forEach(function(x){var n=Number(x);if(n>0)o.push(n);});});return o;};
+    var forz=lc(cfg.cuentanSinEntrada),noC=lc(cfg.noCuentanConEntrada);
     var R=D.rp0308.claves,T=D.tiempos?D.tiempos.claves:new Map(),E=D.rp0609?D.rp0609.claves:new Map(),ENC=D.rp0123?D.rp0123.ocs:new Map();
     var est=new Set((cfg.estatus||[]).map(N)),suc=new Set((cfg.sucursales||[]).map(N)),provX=(cfg.provFueraBO||[]).map(N).filter(Boolean);
     // BO por clave: Σ pendiente × (piezas por unidad de compra ÷ piezas por unidad mínima) del RP03-08
