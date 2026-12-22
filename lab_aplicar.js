@@ -13,7 +13,7 @@
   A.cargar=async function(sb){
     if(A.pub!==undefined)return A.pub;
     try{var r=await sb.from('lab_publicacion').select('*').eq('id','vigente').maybeSingle();A.pub=r.error||!r.data?null:r.data;}catch(e){A.pub=null;}
-    if(A.pub){var m=new Map();(A.pub.datos||[]).forEach(function(x){m.set(Number(x[0]),{d:x[1],p:x[2],h:x[3],cf:x[4],inn:x[5]||0,mas:x[6]||0,e:x.length>7?{seg:x[7],H:x[8],cob:x[9],serv:x[10],aj:x[11],tipo:x[12],err:x[13],pa:x[14],parV:x[15],parC:x[16],parA:x[17],hs:x[18],pN:x[19],hN:x[20],pI:x[21],hI:x[22],ofC:x[23],apC:x[24],ofH:x[25],apH:x[26],cm:x[27]||null}:null});});A.pub.mapa=m;}
+    if(A.pub){var m=new Map();(A.pub.datos||[]).forEach(function(x){m.set(Number(x[0]),{d:x[1],p:x[2],h:x[3],cf:x[4],inn:x[5]||0,mas:x[6]||0,e:x.length>7?{seg:x[7],H:x[8],cob:x[9],serv:x[10],aj:x[11],tipo:x[12],err:x[13],pa:x[14],parV:x[15],parC:x[16],parA:x[17],hs:x[18],pN:x[19],hN:x[20],pI:x[21],hI:x[22],ofC:x[23],apC:x[24],ofH:x[25],apH:x[26],cm:x[27]||null,abc:x[28]||null}:null});});A.pub.mapa=m;}
     return A.pub;
   };
   // Redondeo a empaque con la misma regla del portal (P.empaque); inn y mas ya vienen en la unidad de la clave
@@ -26,6 +26,8 @@
   A.fila=function(r,x,fecha){
     var ex=Number(r.ex)||0,bo=Math.max(0,Number(r.bo)||0),lt=Number(r.lt)||0,pm=Number(r.pm)||0,r2=function(v){return Math.round(v*100)/100;};
     r.lab={D:r.D,s:r.s,s0:r.s0,est:r.est,h:x.h,p:x.p,cf:x.cf,d:x.d,e:x.e};
+    // ABC asignada por una regla del laboratorio (por periodo): se muestra como ABC de la clave; la rotación (indicadores y bono) no cambia
+    if(x.e&&x.e.abc){r.abcOrig=r.abc;r.abc=x.e.abc[0];r.abcA={abc:x.e.abc[0],hasta:x.e.abc[1],regla:x.e.abc[2]};}
     r.D=Math.round(x.d*10000)/10000;r.bD='MOTOR DEL LABORATORIO · confiabilidad '+x.cf;
     if(x.d>0){r.mi=r2(ex/x.d);r.miB=r2((ex+bo)/x.d);}
     if(x.d>0&&['RIESGO','OPTIMO','SOBRE INVENTARIO'].indexOf(r.est)>=0){
@@ -145,6 +147,7 @@
         var cD=celda(el,'Demanda portal');if(cD)cD.innerHTML=nf(r.D,1)+' / mes · <b>motor del laboratorio</b> · confiabilidad '+esc(r.lab.cf);
         var cL=celda(el,'Límites');if(cL)cL.innerHTML='riesgo al llegar al punto de alarma del motor ('+nf(r.lab.p)+') · sobre inventario con más de '+nf(r.pm*P.R.FACT_MAX,1)+' meses · hoy '+nf(r.mi,1)+' meses ('+nf(r.miB,1)+' con BO)';
         var cP=celda(el,'Propuesta');if(cP){cP.innerHTML=A.txtPropuesta(r,!!conBO);cP.insertAdjacentHTML('afterend','<b style="color:#b45309">Cálculo del laboratorio</b><span>'+A.txtLab(r)+'</span>');}
+        if(r.abcA&&cP)cP.insertAdjacentHTML('afterend','<b style="color:#a16207">⭐ ABC asignada</b><span><b>'+esc(r.abcA.abc)+'</b>'+(r.abcA.hasta?' hasta el '+esc(r.abcA.hasta.split('-').reverse().join('/')):'')+' por la regla del laboratorio «'+esc(r.abcA.regla||'')+'» (su ABC normal es '+esc(r.abcOrig||'—')+'): se calcula con el nivel de servicio de esa clasificación para darle prioridad a su compra'+(r.lab.e&&r.lab.e.serv?' ('+Math.round(r.lab.e.serv*100)+'%)':'')+'.</span>');
       }
       // tiendas: se lee hasta que se despliega
       var ancla=celda(el,'Mas Ferre')||celda(el,'Propuesta');

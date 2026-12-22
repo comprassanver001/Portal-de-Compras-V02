@@ -487,7 +487,7 @@ W.onmessage=e=>{const m=e.data;
   else if(m.tipo==='listo'&&m.id==='base'&&prepEscenarios(m.R)){sigEscenario();}
   else if(m.tipo==='listo'){if(m.id==='compuesto'){}else{S.R0=m.R;S.R=m.R;}S.por=new Map(S.R.claves.map(k=>[k.c,k]));$('barra').style.display='none';$('avance').textContent='';$('b-rec').disabled=false;
     $('estado-carga').style.display='none';$('tabs').style.display='flex';pintarResumen();pintarFiltros();pintarClaves();pintarAperturas();pintarOfertas();if(!S.vista)ver('res');if(S.sel)ficha(S.sel);}
-  else if(m.tipo==='error'){$('b-rec').disabled=false;$('barra').style.display='none';$('avance').textContent='';$('carga-err').textContent='Error en el cálculo: '+m.mensaje;$('estado-carga').style.display='block';}
+  else if(m.tipo==='error'){S.cola=null;$('b-rec').disabled=false;$('barra').style.display='none';$('avance').textContent='';$('carga-err').textContent='Error en el cálculo: '+m.mensaje;$('estado-carga').style.display='block';}
 };
 W.onerror=e=>{$('carga-err').textContent='Error en el cálculo: '+(e.message||'no se pudo iniciar');$('estado-carga').style.display='block';};
 function recalcular(){leerVars();$('b-rec').disabled=true;$('msg').textContent='Calculando y probando contra el historial…';$('avance').textContent='Iniciando…';$('barra').style.display='block';$('barra').firstElementChild.style.width='0';
@@ -937,6 +937,7 @@ async function estadoPub(){
 }
 async function publicar(){
   const quien=$('pub-quien').value.trim(),msg=$('pub-msg');if(!quien){toast('Escribe tu nombre.');return;}
+  if($('b-rec').disabled||S.cola){toast('Espera a que termine el cálculo (incluye los escenarios por grupo) y luego aplícalo.');return;}
   if(!S.R){toast('Primero termina un cálculo.');return;}if(!S.pubOk){toast('Primero corre lab_tablas_02.sql en Supabase.');return;}
   msg.textContent='Leyendo empaques…';
   try{
@@ -945,7 +946,7 @@ async function publicar(){
     const datos=S.R.claves.map(k=>{const e=E.get(k.c),i=S.info.get(k.c);let inn=0,mas=0;
       if(e&&e.validacion==='VALIDO'){let f=1;if(P.norm(e.uni_compra)!==P.norm(i.u))f=e.factor_conv||0;inn=(e.inner_cant||0)*f;mas=(e.master_cant||0)*f;}
       const n3=x=>x==null||isNaN(x)?null:r1(x);
-      return[k.c,r1(k.Dm),r1(k.punto),r1(k.hasta),k.conf,r1(inn),r1(mas),n3(k.seguridad),n3(k.H),n3(k.cob),k.servicio,k.red?n3(k.red.aj):null,k.tipo,n3(k.errRel),n3(k.pAgotar),k.par?n3(k.par.v):null,k.par?n3(k.par.cierre):null,k.par?n3(k.par.antes):null,k.red?n3(k.red.hastaSin):null,k.dual&&k.dual.N?n3(k.dual.N.punto):null,k.dual&&k.dual.N?n3(k.dual.N.hasta):null,k.dual&&k.dual.I?n3(k.dual.I.punto):null,k.dual&&k.dual.I?n3(k.dual.I.hasta):null,k.extra&&k.extra.of?n3(k.extra.of.c):null,k.extra&&k.extra.ap?n3(k.extra.ap.c):null,k.extra&&k.extra.of?n3(k.extra.of.h):null,k.extra&&k.extra.ap?n3(k.extra.ap.h):null,(k.cm||[]).map(z=>[P.ym(S.mes0,z[0]),z[1],z[2]])];});
+      return[k.c,r1(k.Dm),r1(k.punto),r1(k.hasta),k.conf,r1(inn),r1(mas),n3(k.seguridad),n3(k.H),n3(k.cob),k.servicio,k.red?n3(k.red.aj):null,k.tipo,n3(k.errRel),n3(k.pAgotar),k.par?n3(k.par.v):null,k.par?n3(k.par.cierre):null,k.par?n3(k.par.antes):null,k.red?n3(k.red.hastaSin):null,k.dual&&k.dual.N?n3(k.dual.N.punto):null,k.dual&&k.dual.N?n3(k.dual.N.hasta):null,k.dual&&k.dual.I?n3(k.dual.I.punto):null,k.dual&&k.dual.I?n3(k.dual.I.hasta):null,k.extra&&k.extra.of?n3(k.extra.of.c):null,k.extra&&k.extra.ap?n3(k.extra.ap.c):null,k.extra&&k.extra.of?n3(k.extra.of.h):null,k.extra&&k.extra.ap?n3(k.extra.ap.h):null,(k.cm||[]).map(z=>[P.ym(S.mes0,z[0]),z[1],z[2]]),k.esc&&k.esc.abc?[k.esc.abc,k.esc.abcHasta||null,k.esc.abcRegla||'']:null];});
     msg.textContent='Guardando…';
     const{error}=await sb.from('lab_publicacion').upsert({id:'vigente',fecha_calculo:S.fecha,parametros:Object.assign({},S.param,S.asig?{_reglas:reglasVigentes().map(r=>({id:r.id,aplica:regTxt(r),escenario:r.escenario,motivo:r.motivo,desde:r.desde,hasta:r.hasta,claves:(S.regCnt||new Map()).get(r.id)||0}))}:{}),resumen:resumenAct(),datos,creado_por:quien,creado_en:new Date().toISOString()},{onConflict:'id'});
     if(error)throw error;
