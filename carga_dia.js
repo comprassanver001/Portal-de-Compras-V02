@@ -46,6 +46,8 @@
     provFueraBO:[],         // proveedores cuyas OCs no cuentan en el BO (p. ej. OTROS INGRESOS)
     edEnBO:true,            // las OCs de entrega directa cuentan en el BO (como el Detalle; el cálculo ya las separa)
     sinCompra:true,         // SIN COMPRA lo calcula el portal con su historial (OCs, entradas, compras ED, existencia, BO y venta)
+    sinEntradaCedi:true,    // con el historial de entradas (RP01-07 desde 2023): sin ninguna entrada al CEDI = SIN COMPRA (fuera de faltantes, riesgo y bono) hasta su primera entrada
+    cuentanSinEntrada:[],   // claves que sí cuentan aunque no tengan entrada al CEDI
     rotTrasCompra:'tiempos',// rotación de una clave que ya tuvo compra: 'tiempos' = la del archivo · 'nuevos' = NUEVOS los primeros días
     diasNuevos:90,
     comprador:'rp0609',     // de dónde sale el comprador: 'rp0609' o 'tiempos'
@@ -232,6 +234,23 @@
     return Math.abs(ped-pend)<1e-6?'PENDIENTE RECIBIR':'RECIBIDO PARCIALMENTE';
   };
 
+  // ── Primera y última entrada AL CEDI por clave (sin entregas directas ni folios cancelados) ──
+  // o.tipo(folio,clave,comprador) → 'ED' | 'CEDI' | null (no se sabe: OC vieja sin observación).
+  // Las líneas sin tipo se comparan por clave y mes contra la compra de entrega directa de ese mes (o.edMes: clave → {AAAA-MM: cantidad}):
+  // lo que pasa de la entrega directa es entrada al CEDI. o.factor(clave,pz) pasa la cantidad a unidad mínima.
+  C.entradasCedi=function(entradas,o){
+    o=o||{};var out=new Map(),dud=new Map(),ed=0,ced=0,sinT=0;
+    var pon=function(k,f){var x=out.get(k);if(!x)out.set(k,[f,f]);else{if(f<x[0])x[0]=f;if(f>x[1])x[1]=f;}};
+    (entradas||[]).forEach(function(x){
+      if(o.fuera&&o.fuera.has(Number(x.folio_rec)))return;if(!(x.cantidad>0)||!x.fecha)return;
+      var t=o.tipo?o.tipo(x.folio_oc,x.clave,x.comprador):null;
+      if(t==='ED'){ed++;return;}if(t==='CEDI'){ced++;pon(x.clave,x.fecha);return;}
+      sinT++;var q=x.cantidad*(o.factor?o.factor(x.clave,x.pz):1),key=x.clave+'|'+x.fecha.slice(0,7),g=dud.get(key);
+      if(!g)dud.set(key,g={k:x.clave,ym:x.fecha.slice(0,7),q:0,f:x.fecha});g.q+=q;if(x.fecha<g.f)g.f=x.fecha;});
+    var porDif=0;dud.forEach(function(g){var e=((o.edMes&&o.edMes.get(g.k))||{})[g.ym]||0;if(g.q-e>Math.max(0.5,g.q*0.02)){pon(g.k,g.f);porDif++;}});
+    return{porClave:out,ed:ed,cedi:ced,sinTipo:sinT,mesesCedi:porDif};
+  };
+  C.mezclarEntradas=function(a,b){var m=new Map();[a,b].forEach(function(x){if(!x)return;x.forEach(function(v,k){var y=m.get(k);if(!y)m.set(k,[v[0],v[1]]);else{if(v[0]<y[0])y[0]=v[0];if(v[1]>y[1])y[1]=v[1];}});});return m;};
   // ── Arma el día: D = {rp0308, rp0123, rp0116, rp0107, tiempos, rp0609} ya leídos · H = historial de compras (para SIN COMPRA)
   // H = {oc:Set, ent:Set, ed:Set, venta:Set, primera:Map clave→fecha} (lo trae la página de la base)
   C.armar=function(D,cfg,fecha,H){
@@ -240,6 +259,7 @@
     var exClave=new Set(X.filter(function(x){return x.tipo==='clave';}).map(function(x){return Number(x.valor);}));
     var exOC=new Set(X.filter(function(x){return x.tipo==='oc';}).map(function(x){return Number(x.valor);}));
     var exInd=new Set(X.filter(function(x){return x.tipo==='indicadores';}).map(function(x){return Number(x.valor);}));
+    var forz=(cfg.cuentanSinEntrada||[]).map(Number).filter(function(x){return x>0;});
     var R=D.rp0308.claves,T=D.tiempos?D.tiempos.claves:new Map(),E=D.rp0609?D.rp0609.claves:new Map(),ENC=D.rp0123?D.rp0123.ocs:new Map();
     var est=new Set((cfg.estatus||[]).map(N)),suc=new Set((cfg.sucursales||[]).map(N)),provX=(cfg.provFueraBO||[]).map(N).filter(Boolean);
     // BO por clave: Σ pendiente × (piezas por unidad de compra ÷ piezas por unidad mínima) del RP03-08
@@ -268,8 +288,15 @@
       var b=Math.round((bo.get(k)||0)*1000)/1000;
       var rot=t?t.rot:'',motivo='';
       if(cfg.sinCompra){
-        var compro=(H.oc&&H.oc.has(k))||(H.ent&&H.ent.has(k))||(H.ed&&H.ed.has(k))||ex>0||b>0||(H.venta&&H.venta.has(k));
-        if(!compro){rot='SIN COMPRA';motivo='sin OC, entrada, compra ED, existencia, BO ni venta';sc.push(k);}
+        var fueraSC=false;
+        if(cfg.sinEntradaCedi&&H.entCedi){
+          // Regla de Fernando (22-dic): una clave solo cuenta como faltante o riesgo de SANVER si alguna vez tuvo entrada al CEDI
+          // (OC que no es entrega directa). Solo entregas directas, insumos de implementación o claves nuevas aún sin recibir = SIN COMPRA.
+          if(!H.entCedi.has(k)&&forz.indexOf(k)<0){fueraSC=true;motivo=(H.ent&&H.ent.has(k))||(H.ed&&H.ed.has(k))?'solo entregas directas (sin entrada al CEDI)':(b>0?'OC al CEDI pedida, sin entrada todavía':'sin entrada al CEDI');}
+        }else{
+          var compro=(H.oc&&H.oc.has(k))||(H.ent&&H.ent.has(k))||(H.ed&&H.ed.has(k))||ex>0||b>0||(H.venta&&H.venta.has(k));
+          if(!compro){fueraSC=true;motivo='sin OC, entrada, compra ED, existencia, BO ni venta';}}
+        if(fueraSC){rot='SIN COMPRA';sc.push(k);}
         else if(cfg.rotTrasCompra==='nuevos'&&H.primera&&H.primera.get(k)){var d=(new Date(fecha+'T12:00:00')-new Date(H.primera.get(k)+'T12:00:00'))/864e5;if(d>=0&&d<(cfg.diasNuevos||90)){rot='NUEVOS';motivo='primera compra hace '+Math.round(d)+' días';}}
       }
       var comp=cfg.comprador==='tiempos'?((t&&t.comp)||(e&&e.comp)||''):((e&&e.comp)||(t&&t.comp)||'');

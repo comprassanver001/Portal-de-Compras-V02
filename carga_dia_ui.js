@@ -22,6 +22,7 @@
     {rep:'Base producción',donde:'Se arrastra arriba (archivo con la hoja «Base produccion»)',frec:'cuando cambie (cada 1 o 2 meses)',cubre:'Insumos de cada producto que fabrica SANVER',q:function(){return sb.from('plan_config').select('actualizado_en').eq('id','base_produccion').limit(1);},k:'actualizado_en'},
     {rep:'Informacion_de_empaques (INNER / MASTER)',donde:'Abajo: «Empaques INNER / MASTER»',frec:'cuando cambie',cubre:'Empaques para redondear la propuesta',q:function(){return sb.from('plan_empaques').select('actualizado_en').order('actualizado_en',{ascending:false}).limit(1);},k:'actualizado_en'},
     {rep:'Claves sustituidas',donde:'Abajo: «Claves sustituidas»',frec:'cuando cambie la lista',cubre:'Clave vigente que suma la venta de sus claves anteriores',q:function(){return sb.from('plan_sustituciones').select('cargado_en').order('cargado_en',{ascending:false}).limit(1);},k:'cargado_en'},
+    {rep:'RP01-07 Compras por ID · histórico (desde 2023)',donde:'Se arrastra arriba una sola vez; después lo mantiene al día el RP01-07 diario',frec:'una vez',cubre:'Qué claves han tenido entrada al CEDI: sin ninguna (solo entregas directas, insumos de implementación, claves nuevas aún sin recibir) no cuentan como faltante, riesgo ni en el bono',q:function(){return sb.from('lab_carga_archivo').select('cargado_en,filas').eq('tipo','entradas_cedi').limit(1);},k:'cargado_en'},
     {rep:'Plantilla de venta diaria SANVER (mayoreo y distribución)',frec:'mensual',cubre:'Picos de venta y ritmo diario del pronóstico del laboratorio (el cálculo diario del portal no la usa)',q:function(){return sb.from('lab_venta_dia_mes').select('cargado_en').order('cargado_en',{ascending:false}).limit(1);},k:'cargado_en',donde:'Arrástrala a la zona de Cargas diarias (una fila por clave y una columna por día)'}
   ];
 
@@ -65,6 +66,8 @@
     ['sinCompra','si','SIN COMPRA lo calcula el portal','Una clave es SIN COMPRA si no tiene OC, entrada, compra de entrega directa, existencia, BO ni venta SANVER en 12 meses. Sin esta opción se toma la rotación del archivo de tiempos.'],
     ['rotTrasCompra','opc','Rotación de una clave que ya tuvo su primera compra','',[['tiempos','La del archivo de tiempos'],['nuevos','NUEVOS durante los primeros días']]],
     ['diasNuevos','num','Días como NUEVOS después de la primera compra','Solo si arriba eliges NUEVOS.'],
+    ['sinEntradaCedi','si','Sin entrada al CEDI = SIN COMPRA (fuera de faltantes, riesgo y bono)','Con el RP01-07 histórico: una clave que nunca ha tenido entrada al CEDI (solo entregas directas, insumos de implementación o claves nuevas que no han llegado) no cuenta hasta su primera entrada.'],
+    ['cuentanSinEntrada','lista','Claves que sí cuentan aunque no tengan entrada al CEDI','Por ejemplo, claves que se compraron antes de 2023 y siguen vendiéndose de su existencia.'],
     ['edFuente','opc','De dónde salen las entregas directas del mes','RP01-07: las entradas del día con la observación de su OC (RP01-23). Compras_por_ID: el archivo mensual armado, como antes.',[['rp0107','RP01-07 + observación del RP01-23'],['compras','Compras_por_ID (mensual)']]],
     ['edNoFrases','lista','Frases de la observación que NO son entrega directa','Se quitan de la observación de la OC antes de buscar sucursales o lugares. Ej.: «PINTURAS VINILICAS» (descuento en especie, no la sucursal Pinturas), «ROXANA MARTINEZ» (persona, no la sucursal Martínez).'],
     ['edOcSi','lista','OCs que SÍ son entrega directa','Folios de OC que cuentan como entrega directa aunque en producción estén marcados CEDI o la observación no lo diga.'],
@@ -182,6 +185,9 @@
             if(r.id==='rp0224'&&!/MAYOR|SANVER/i.test(f.name))log.msg('   ℹ️ Lo tomé como '+(emp==='MAYOREO'?'Mayoreo':'SANVER')+' (el reporte no dice cuál es). Si es al revés, usa «es de …» en la tabla. Tip: pon MAYOREO o SANVER en el nombre del archivo.','w');
             if(d.variasFechas)log.msg('   ⚠️ El archivo trae varias fechas de corte ('+d.variasFechas.join(', ')+'): se toma la última.','w');
             continue;}
+          if(r.id==='rp0107'&&d.desde&&d.hasta&&(new Date(d.hasta)-new Date(d.desde))/864e5>120){
+            log.msg('   ✓ RP01-07 histórico: '+F(d.n)+' líneas del '+d.desde+' al '+d.hasta+'. Se usa para saber qué claves han tenido entrada al CEDI (no como reporte del día).');
+            await cargarHistEntradas(d,f.name,log);n++;continue;}
           if(r.id==='rp0308'||r.id==='rp0107')CD.raw[r.id]=hs[j].aoa;
           if(r.id!=='rp0124')CD.D[r.id]=d;CD.arch[r.id]={nombre:f.name+(hs.length>1?' · hoja '+hs[j].nombre:''),n:d.n,fecha:C.fechaConsulta(hs[j].aoa,r.h.fila)};
           log.msg('   ✓ '+t.reporte+': '+F(d.n)+(r.id==='rp0116'||r.id==='rp0107'?' líneas':r.id==='rp0123'?' OCs':r.id==='rp0124'?' folios de entrada':' claves')+(CD.arch[r.id].fecha?' · consulta del '+CD.arch[r.id].fecha:''));
@@ -229,6 +235,35 @@
       CD.guard.ventadia={cargado_en:ahora};
     }catch(e){log.msg('   ❌ No se guardó la venta diaria: '+(e.message||e),'e');}
   }
+  // ── Historial de entradas al CEDI (RP01-07 desde 2023 + el diario) ──
+  async function tipoEntradas(log){
+    var ln=await todo(function(){return sb.from('plan_oc_lineas').select('folio,clave,entrega_directa').order('folio').order('clave');});
+    var L=new Map();ln.forEach(function(x){L.set(Number(x.folio)+'|'+Number(x.clave),!!x.entrega_directa);var f=Number(x.folio);if(!L.has(f))L.set(f,!!x.entrega_directa);else if(x.entrega_directa)L.set(f,true);});
+    try{await leerOcTipo(log);}catch(e){}try{await cargarCfgED();}catch(e){}
+    var cfg=C.cfg(CD.cfgGuardada);P.R.ED_NO=[...new Set((P.R.ED_NO||[]).concat((cfg.edNoFrases||[]).map(P.norm)))];
+    var man=new Map(P.R.OC_TIPO||[]);(cfg.edOcSi||[]).forEach(function(f){if(Number(f))man.set(Number(f),'ED');});(cfg.edOcCedi||[]).forEach(function(f){if(Number(f))man.set(Number(f),'CEDI');});
+    var sin=await cargarSinED(),ENC=CD.D.rp0123?CD.D.rp0123.ocs:new Map();
+    var edm=new Map();(await todo(function(){return sb.from('plan_compras_ed').select('clave,mes,cantidad').order('clave').order('mes');})).forEach(function(r){var k=Number(r.clave),m=edm.get(k)||edm.set(k,{}).get(k);m[String(r.mes).slice(0,7)]=(m[String(r.mes).slice(0,7)]||0)+Number(r.cantidad||0);});
+    var U=CD.D.rp0308?CD.D.rp0308.claves:new Map();
+    return{tipo:function(folio,clave,comp){var t=man.get(Number(folio));if(t)return t;var a=L.get(Number(folio)+'|'+Number(clave));if(a==null)a=L.get(Number(folio));if(a!=null)return a?'ED':'CEDI';
+        var e=ENC.get(Number(folio));if(e){var c=comp||'';sin.forEach(function(x){if(c.indexOf(x)===0)c=x;});return P.esED(P.destinoED(e.obs),c,sin)?'ED':'CEDI';}return null;},
+      edMes:edm,factor:function(k,pz){var u=U.get(k);return u&&u.pzMin>0&&pz>0?pz/u.pzMin:1;}};
+  }
+  async function guardarEntCedi(m,nombre,meta,log){
+    var c={};m.forEach(function(v,k){c[k]=v;});var datos=Object.assign({},meta||{},{c:c,actualizado:new Date().toISOString()});
+    var r=await sb.from('lab_carga_archivo').upsert({tipo:'entradas_cedi',nombre:nombre,fecha_reporte:datos.hasta||null,filas:m.size,datos:datos,cargado_por:quien()||null,cargado_en:new Date().toISOString()},{onConflict:'tipo'});
+    if(r.error){log.msg('   ⚠️ No se guardó el historial de entradas al CEDI ('+r.error.message+').','w');return false;}
+    CD.entCedi=m;CD.entCediMeta=datos;CD.guard.entradas_cedi={tipo:'entradas_cedi',nombre:nombre,filas:m.size,cargado_en:new Date().toISOString()};return true;
+  }
+  async function cargarHistEntradas(d,nombre,log){
+    log.msg('   ⚙️ Clasificando entradas: al CEDI o entrega directa (por la OC, la observación del RP01-23 y la compra ED de cada mes)…');await pausa();
+    var o=await tipoEntradas(log);o.fuera=C.foliosFuera(CD.D.rp0124,C.cfg(CD.cfgGuardada));
+    var r=C.entradasCedi(d.entradas,o),m=C.mezclarEntradas(CD.entCedi,r.porClave);
+    log.msg('   '+F(r.porClave.size)+' claves con entrada al CEDI del '+d.desde+' al '+d.hasta+' · líneas: '+F(r.cedi)+' al CEDI por su OC · '+F(r.ed)+' de entrega directa · '+F(r.sinTipo)+' de OCs viejas comparadas contra la compra ED del mes.');
+    if(await guardarEntCedi(m,nombre,{desde:d.desde<((CD.entCediMeta&&CD.entCediMeta.desde)||'9')?d.desde:CD.entCediMeta.desde,hasta:d.hasta},log))
+      log.msg('   💾 Guardado: '+F(m.size)+' claves con entrada al CEDI. Desde el próximo cálculo, las claves sin ninguna entrada al CEDI quedan como SIN COMPRA (no cuentan como faltante, riesgo ni en el bono).');
+    pintarPeriodicas();
+  }
   async function guardarPeriodico(id,d,nombre,fecha,log){
     var rows=C.compactar(id,d);
     var r=await sb.from('lab_carga_archivo').upsert({tipo:id,nombre:nombre,fecha_reporte:fecha,filas:rows.length,datos:rows,cargado_por:quien()||null,cargado_en:new Date().toISOString()},{onConflict:'tipo'});
@@ -258,8 +293,9 @@
     try{var rr=await sb.from('claves_restringidas').select('clave,comprador,motivo,autorizo,autorizado_en,activa').eq('activa',true).order('autorizado_en',{ascending:false});
       CD.restrProd=(rr.data||[]).map(function(x){var d=x.autorizado_en?String(x.autorizado_en).slice(0,10):null,h=null;if(d){var t=new Date(d+'T12:00:00');t.setDate(t.getDate()+30);h=t.toISOString().slice(0,10);}return{clave:x.clave,comprador:x.comprador,motivo:x.motivo,autorizo:x.autorizo,desde:d,hasta:h};}).filter(function(x){return!x.hasta||x.hasta>=hoy();});}catch(e){CD.restrProd=[];}
     CD.cfgGuardada=C.cfg(CD.cfg);pintarVars();
-    try{var g=await sb.from('lab_carga_archivo').select('tipo,nombre,fecha_reporte,filas,datos,cargado_por,cargado_en').in('tipo',['tiempos','rp0609','rp0124','base_prod']);if(g.error)throw g.error;
-      (g.data||[]).forEach(function(x){if(x.tipo==='base_prod'){CD.guard.base_prod=x;CD.D.baseProd=x.datos;return;}if(/^pub_/.test(x.tipo))return;CD.guard[x.tipo]=x;if(!CD.D[x.tipo])CD.D[x.tipo]=C.expandir(x.tipo,x.datos);});}
+    try{var g=await sb.from('lab_carga_archivo').select('tipo,nombre,fecha_reporte,filas,datos,cargado_por,cargado_en').in('tipo',['tiempos','rp0609','rp0124','base_prod','entradas_cedi']);if(g.error)throw g.error;
+      (g.data||[]).forEach(function(x){if(x.tipo==='base_prod'){CD.guard.base_prod=x;CD.D.baseProd=x.datos;return;}
+        if(x.tipo==='entradas_cedi'){CD.guard.entradas_cedi=x;CD.entCedi=new Map(Object.keys((x.datos&&x.datos.c)||{}).map(function(k){return[Number(k),x.datos.c[k]];}));CD.entCediMeta=x.datos;return;}if(/^pub_/.test(x.tipo))return;CD.guard[x.tipo]=x;if(!CD.D[x.tipo])CD.D[x.tipo]=C.expandir(x.tipo,x.datos);});}
     catch(e){CD.tablas=false;$('cd-sql').style.display='block';}
     pintarPeriodicas();
     try{var dd=await sb.from('dias_cargados').select('fecha').order('fecha',{ascending:false}).limit(8);$('cd-fprod').textContent=(dd.data||[]).length?(PRODUCCION?'Últimos días guardados: ':'Días con Excel maestro en producción: ')+dd.data.map(function(x){return String(x.fecha).slice(0,10);}).join(', '):'';}catch(e){}
@@ -326,6 +362,15 @@
     (CD.D.rp0116?CD.D.rp0116.lineas:[]).forEach(function(l){H.oc.add(l.clave);pri(l.clave,l.fecha);});
     (CD.D.rp0107?CD.D.rp0107.entradas:[]).forEach(function(e){if(fuera.has(Number(e.folio_rec))){H.canc.folios0107++;return;}H.ent.add(e.clave);pri(e.clave,e.fecha);});
     log.msg('🧾 Historial para SIN COMPRA: '+F(H.oc.size)+' claves con OC · '+F(H.ent.size)+' con entrada · '+F(H.ed.size)+' con compra ED · '+F(H.venta.size)+' con venta SANVER en 12 meses.');
+    // Entradas al CEDI: historial guardado (RP01-07 desde 2023) + las del RP01-07 del día
+    if(CD.entCedi&&CD.entCedi.size){
+      var m=CD.entCedi;
+      if(CD.D.rp0107&&CD.D.rp0107.entradas.length){var o=await tipoEntradas(log);o.fuera=fuera;var r=C.entradasCedi(CD.D.rp0107.entradas,o),nuevas=0;
+        r.porClave.forEach(function(v,k){if(!m.has(k))nuevas++;});m=C.mezclarEntradas(m,r.porClave);
+        if(nuevas){log.msg('   📥 '+F(nuevas)+' claves tuvieron su primera entrada al CEDI con el RP01-07 de hoy: ya cuentan en faltantes y riesgo.');await guardarEntCedi(m,(CD.guard.entradas_cedi&&CD.guard.entradas_cedi.nombre)||'RP01-07',{desde:CD.entCediMeta&&CD.entCediMeta.desde,hasta:CD.D.rp0107.hasta},log);}}
+      H.entCedi=new Set([...m.keys()]);
+      log.msg('   🏷️ '+F(H.entCedi.size)+' claves han tenido entrada al CEDI desde '+((CD.entCediMeta&&CD.entCediMeta.desde)||'2023')+'; las demás quedan como SIN COMPRA'+(C.cfg(CD.cfgGuardada).sinEntradaCedi?'.':' (regla apagada en Variables).'));
+    }else log.msg('ℹ️ Falta el RP01-07 histórico (desde 2023): SIN COMPRA se calcula con la regla anterior. Arrástralo una vez a la zona de carga.','w');
     return H;
   }
   function filasProd(det){
@@ -359,6 +404,9 @@
       if(A.fuera.tiemposMov&&A.fuera.tiemposMov.length)log.msg('⚠️ '+F(A.fuera.tiemposMov.length)+' claves con estatus de compra, existencia o BO no vienen en el archivo de tiempos y no entran al cálculo: '+A.fuera.tiemposMov.slice(0,30).join(', ')+(A.fuera.tiemposMov.length>30?'…':'')+'. Si son altas nuevas, sube el archivo de tiempos actualizado.','w');
       log.msg('   BO: '+F(A.boInfo.lineas)+' líneas con pendiente'+(A.boInfo.fueraSuc?' · '+F(A.boInfo.fueraSuc)+' de otras sucursales':'')+(A.boInfo.fueraProv?' · '+F(A.boInfo.fueraProv)+' de proveedores fuera':'')+(A.boInfo.fueraED?' · '+F(A.boInfo.fueraED)+' de entrega directa':'')+(A.boInfo.fueraOC?' · '+F(A.boInfo.fueraOC)+' de OCs excluidas':''));
       A.avisos.forEach(function(a){log.msg('⚠️ '+a,'w');});
+      if(H.entCedi&&cfg.sinEntradaCedi){var mot={},conEx=0;A.filas.forEach(function(r){if(r.rot!=='SIN COMPRA')return;mot[r.motivoRot]=(mot[r.motivoRot]||0)+1;if(r.ex>0)conEx++;});
+        var tot=Object.keys(mot).reduce(function(a,k){return a+mot[k];},0);
+        if(tot)log.msg('🏷️ SIN COMPRA (no cuentan en faltantes, riesgo ni bono): '+F(tot)+' claves · '+Object.keys(mot).map(function(k){return k+' '+F(mot[k]);}).join(' · ')+' · '+F(conEx)+' de ellas con existencia. Lista en el Excel de diferencias, hoja «Detalle armado» (columna del motivo). Si alguna sí debe contar, ponla en Variables → «Claves que sí cuentan aunque no tengan entrada al CEDI».');}
       // Producción ese día
       log.msg(PRODUCCION?'📥 Leyendo el Detalle guardado del '+fecha+' (si ya se cargó), para comparar…':'📥 Leyendo lo que producción guardó del Excel maestro del '+fecha+'…');
       var det=await todo(function(){return sb.from('detalle_diario').select('clave,nombre,marca,unidad,clasificacion,existencias,grupo,comprador,rotacion,t_entrega,obj_meses,estatus,back_order').eq('fecha',fecha).order('clave');});
