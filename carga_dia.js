@@ -48,6 +48,7 @@
     sinCompra:true,         // SIN COMPRA lo calcula el portal con su historial (OCs, entradas, compras ED, existencia, BO y venta)
     sinEntradaCedi:true,    // con el historial de entradas (RP01-07 desde 2023): sin ninguna entrada al CEDI = SIN COMPRA (fuera de faltantes, riesgo y bono) hasta su primera entrada
     cuentanSinEntrada:[],   // claves que sí cuentan aunque no tengan entrada al CEDI
+    noCuentanConEntrada:[], // claves que NO cuentan en faltantes, riesgo ni bono aunque tengan entrada al CEDI (p. ej. YY*); sí llevan propuesta
     insumosConPropuesta:true,// las SIN COMPRA sin ninguna entrada ni OC al CEDI (insumos de producción, implementaciones) sí llevan propuesta; las de entrega directa y las de OC pedida no
     rotTrasCompra:'tiempos',// rotación de una clave que ya tuvo compra: 'tiempos' = la del archivo · 'nuevos' = NUEVOS los primeros días
     diasNuevos:90,
@@ -260,6 +261,7 @@
     var exClave=new Set(X.filter(function(x){return x.tipo==='clave';}).map(function(x){return Number(x.valor);}));
     var exOC=new Set(X.filter(function(x){return x.tipo==='oc';}).map(function(x){return Number(x.valor);}));
     var exInd=new Set(X.filter(function(x){return x.tipo==='indicadores';}).map(function(x){return Number(x.valor);}));
+    var noC=(cfg.noCuentanConEntrada||[]).map(Number).filter(function(x){return x>0;});
     var forz=(cfg.cuentanSinEntrada||[]).map(Number).filter(function(x){return x>0;});
     var R=D.rp0308.claves,T=D.tiempos?D.tiempos.claves:new Map(),E=D.rp0609?D.rp0609.claves:new Map(),ENC=D.rp0123?D.rp0123.ocs:new Map();
     var est=new Set((cfg.estatus||[]).map(N)),suc=new Set((cfg.sucursales||[]).map(N)),provX=(cfg.provFueraBO||[]).map(N).filter(Boolean);
@@ -290,7 +292,8 @@
       var rot=t?t.rot:'',motivo='';
       if(cfg.sinCompra){
         var fueraSC=false;
-        if(cfg.sinEntradaCedi&&H.entCedi){
+        if(noC.indexOf(k)>=0){fueraSC=true;motivo='en la lista «No cuentan aunque tengan entrada» (lleva propuesta)';ins.push(k);}
+        else if(cfg.sinEntradaCedi&&H.entCedi){
           // Regla de Fernando (22-dic): una clave solo cuenta como faltante o riesgo de SANVER si alguna vez tuvo entrada al CEDI
           // (OC que no es entrega directa). Solo entregas directas, insumos de implementación o claves nuevas aún sin recibir = SIN COMPRA.
           if(!H.entCedi.has(k)&&forz.indexOf(k)<0){fueraSC=true;motivo=(H.ent&&H.ent.has(k))||(H.ed&&H.ed.has(k))?'solo entregas directas (sin entrada al CEDI)':(b>0?'OC al CEDI pedida, sin entrada todavía':'sin entrada al CEDI');
