@@ -9,7 +9,7 @@
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
 <script src="plan_logica.js?v=20261222b" charset="utf-8"></script>
-<script src="lab_motor.js?v=20261201a" charset="utf-8"></script>
+<script src="lab_motor.js?v=20261222a" charset="utf-8"></script>
 <script src="lab_bo.js?v=20261125b" charset="utf-8"></script>
 <style>
 *{box-sizing:border-box}
@@ -137,12 +137,13 @@ tr.clk{cursor:pointer}tr.clk:hover{background:#f3f6fc}tr.sel{background:#e3ecfb}
     </div>
     <div class="card">
       <h2>Escenarios por grupo de claves</h2>
-      <p class="d">Asigna un escenario guardado a un grupo de claves: calificación A, B o C y/o grupo (familia), subgrupo y sub-sub-grupo (vacío = cualquiera). Lo que no entre en ninguna regla usa las variables de arriba. Si una clave entra en varias reglas gana la más específica (la que pide más datos); si empatan, la más reciente. La calificación se toma del cálculo con las variables de arriba. Con fechas, la regla solo aplica en ese periodo (por ejemplo, una oferta). Crear, apagar o borrar reglas lo hace el Jefe de Compras, el Gerente o un administrador con su PIN. Requiere <code>lab_tablas_06.sql</code>.</p>
+      <p class="d">Asigna un escenario guardado a un grupo de claves: calificación A, B o C y/o grupo (familia), subgrupo y sub-sub-grupo (vacío = cualquiera). También puedes asignarle una <b>clasificación ABC por el periodo</b> (por ejemplo AAA en temporada): durante la vigencia esas claves se calculan con el nivel de servicio de esa clasificación, para darle prioridad a su compra; puede ir con escenario o sola (con las variables de arriba). Lo que no entre en ninguna regla usa las variables de arriba. Si una clave entra en varias reglas gana la más específica (la que pide más datos); si empatan, la más reciente. La calificación se toma del cálculo con las variables de arriba. Con fechas, la regla solo aplica en ese periodo (por ejemplo, una oferta). Crear, apagar o borrar reglas lo hace el Jefe de Compras, el Gerente o un administrador con su PIN. Requiere <code>lab_tablas_06.sql</code>.</p>
       <p class="d" id="reg-est"></p>
       <div class="row" style="flex-wrap:wrap;gap:6px">
         <select id="reg-calif"><option value="">Calificación: todas</option><option>A</option><option>B</option><option>C</option></select>
         <select id="reg-g" onchange="regCombos()"></select><select id="reg-sg" onchange="regCombos()"></select><select id="reg-ssg"></select>
         <select id="reg-esc"></select>
+        <select id="reg-abc" title="Clasificación ABC que toman las claves de la regla durante la vigencia (cambia su nivel de servicio)"><option value="">ABC: la de cada clave</option><option value="AAA">ABC asignada: AAA · Sagrados</option><option value="A">ABC asignada: A · Alta</option><option value="B">ABC asignada: B · Media</option><option value="C">ABC asignada: C · Media</option><option value="X">ABC asignada: X · Lenta</option></select>
         <input id="reg-mot" placeholder="Motivo (opcional): oferta, temporada…" style="width:220px">
         <label class="d">desde <input type="date" id="reg-desde"></label><label class="d">hasta <input type="date" id="reg-hasta"></label>
         <button onclick="reglaPin('CREAR')">Agregar regla</button>
@@ -478,7 +479,7 @@ async function abrir(){
 }
 
 // ── Cálculo en segundo plano ──
-const W=new Worker('lab_worker.js?v=20261127a');
+const W=new Worker('lab_worker.js?v=20261222a');
 W.onmessage=e=>{const m=e.data;
   if(m.tipo==='datos-ok'){recalcular();}
   else if(m.tipo==='progreso'){$('barra').style.display='block';$('barra').firstElementChild.style.width=(m.f*100).toFixed(0)+'%';$('avance').textContent=m.t;}
@@ -581,7 +582,8 @@ function ficha(c){
   const cb=' (existencia + BO)';
   $('ficha').innerHTML='<h2>'+c+' · '+esc(i.n)+'</h2><p class="d">'+esc(i.comp)+' · '+esc(ROTN[i.rot]||i.rot)+' · '+esc(i.g)+(d.ssg?' · '+esc(d.ssg):'')+' · unidad '+esc(i.u)+'</p>'+
     (k.llenado?'<p class="d" style="background:#fff7ed;border:1px solid #fed7aa;border-radius:6px;padding:6px 8px">🏪 <b>Llenado de tiendas.</b> En 12 meses el CEDI mandó a las tiendas '+nf(k.llenado.dist12)+' y ellas vendieron '+nf(k.llenado.mf12)+'; tienen '+nf(k.llenado.inv)+' (número base '+nf(k.llenado.base)+', '+nf(k.llenado.sobra)+' de más). Lo que salió del CEDI fue sobre todo inventario para las tiendas, no venta: el pronóstico usa lo que se vende al cliente (mayoreo + venta de las tiendas) desde '+esc(k.llenado.desde)+', y lo que las tiendas tienen de más se descuenta en el ajuste por tiendas.</p>':'')+
-    (k.esc?'<p class="d" style="background:#eff6ff;border:1px solid #bfdbfe;border-radius:6px;padding:6px 8px">🎛️ <b>Escenario «'+esc(k.esc.nombre)+'»</b> por la regla: '+esc(k.esc.regla)+(k.esc.motivo?' · motivo: '+esc(k.esc.motivo):'')+(k.esc.empate?' · <b>ojo:</b> otra regla igual de específica también le aplica; se usó la más reciente':'')+'. La calificación '+k.conf+' es la del cálculo general'+(k.esc.confEsc&&k.esc.confEsc!==k.conf?' (con su escenario sale '+k.esc.confEsc+')':'')+'.</p>':'')+
+    (k.esc&&k.esc.abc?'<p class="d" style="background:#fefce8;border:1px solid #fde68a;border-radius:6px;padding:6px 8px">⭐ <b>ABC asignada '+esc(ABCN[k.esc.abc]||k.esc.abc)+'</b>'+(k.esc.abcHasta?' hasta el '+esc(k.esc.abcHasta):'')+' por la regla: '+esc(k.esc.abcRegla)+(k.esc.abcMotivo?' · motivo: '+esc(k.esc.abcMotivo):'')+'. Durante ese periodo se calcula con el nivel de servicio de '+esc(ROTN[LAB.ABC_ROT[k.esc.abc]]||LAB.ABC_ROT[k.esc.abc])+' ('+Math.round(((S.param&&S.param.SERVICIO&&S.param.SERVICIO[LAB.ABC_ROT[k.esc.abc]])||LAB.PARAM.SERVICIO[LAB.ABC_ROT[k.esc.abc]]||0)*100)+'%) en lugar de '+esc(ROTN[i.rot]||i.rot)+', para darle prioridad a su compra.</p>':'')+
+    (k.esc&&k.esc.id?'<p class="d" style="background:#eff6ff;border:1px solid #bfdbfe;border-radius:6px;padding:6px 8px">🎛️ <b>Escenario «'+esc(k.esc.nombre)+'»</b> por la regla: '+esc(k.esc.regla)+(k.esc.motivo?' · motivo: '+esc(k.esc.motivo):'')+(k.esc.empate?' · <b>ojo:</b> otra regla igual de específica también le aplica; se usó la más reciente':'')+'. La calificación '+k.conf+' es la del cálculo general'+(k.esc.confEsc&&k.esc.confEsc!==k.conf?' (con su escenario sale '+k.esc.confEsc+')':'')+'.</p>':'')+
     (d.consulta?'<p class="d" style="background:#fdf2f8;border:1px solid #fbcfe8;border-radius:6px;padding:6px 8px">🏭 <b>Producción · solo consulta.</b> Se pronostica con las mismas reglas del laboratorio, pero no se compra: su venta se convierte en consumo de sus insumos. El punto de alarma y el «pedir hasta» son solo de referencia y no se publican como propuesta. No entra en la prueba con historial.</p>'+insumosDe(c):'')+
     '<div style="height:240px"><canvas id="graf"></canvas></div>'+
     '<h3>Pronóstico</h3>'+
@@ -745,7 +747,7 @@ function fichaRed(k){
   return h;
 }
 function exportar(){
-  const rows=(S.lista||[]).map(k=>({Clave:k.c,'Descripción':k.n,'Solo consulta (producción)':k.consulta?'Sí':'','Escenario aplicado':k.esc?k.esc.nombre:'Variables generales','Llenado de tiendas':k.llenado?'Sí: tiendas con '+k.llenado.inv+' (base '+k.llenado.base+')':'','Regla':k.esc?k.esc.regla:'',Comprador:k.comp,'Rotación':k.rot,'Tipo de venta':k.tipo,'Confiabilidad':k.conf,'Error propio':k.errRel,'Método':LAB.METODOS[k.metodo],'Disponible':k.disp,'Venta mensual esperada':k.Dm,'Mes en curso: lleva':k.par?k.par.v:null,'Mes en curso: cierre estimado':k.par?k.par.cierre:null,'Mes en curso: pronóstico previo':k.par?k.par.antes:null,
+  const rows=(S.lista||[]).map(k=>({Clave:k.c,'Descripción':k.n,'Solo consulta (producción)':k.consulta?'Sí':'','Escenario aplicado':k.esc?k.esc.nombre:'Variables generales','ABC asignada':k.esc&&k.esc.abc?(ABCN[k.esc.abc]||k.esc.abc)+(k.esc.abcHasta?' hasta '+k.esc.abcHasta:''):'','Llenado de tiendas':k.llenado?'Sí: tiendas con '+k.llenado.inv+' (base '+k.llenado.base+')':'','Regla':k.esc?k.esc.regla:'',Comprador:k.comp,'Rotación':k.rot,'Tipo de venta':k.tipo,'Confiabilidad':k.conf,'Error propio':k.errRel,'Método':LAB.METODOS[k.metodo],'Disponible':k.disp,'Venta mensual esperada':k.Dm,'Mes en curso: lleva':k.par?k.par.v:null,'Mes en curso: cierre estimado':k.par?k.par.cierre:null,'Mes en curso: pronóstico previo':k.par?k.par.antes:null,
     'Venta periodo baja':k.bajo,'Venta periodo esperada':k.esperado,'Venta periodo alta':k.alto,'Inventario de seguridad':k.seguridad,...mixExcel(k.c),'Regla: ritmo base':k.regla?Math.round(k.regla.ritmo*10)/10:'','Regla: base usada':k.regla?(k.regla.regular?'promedio ponderado':'promedio con ceros'):'','Regla: fase':k.regla?k.regla.fase:'','Regla: escalón':k.regla?Math.round(k.regla.escalon*100)/100:'','Regla: venta pico último mes':k.regla?Math.round(k.regla.picoMes):'','Regla: meses que cubre':k.regla?Math.round(k.regla.cob*10)/10:'','Compra estratégica (aprobar aparte)':k.regla&&k.regla.estrategica>0?Math.round(k.regla.estrategica):'','Regla: alertas':k.regla?[k.regla.alertaMes,k.regla.topado?'topado':null,k.regla.variable?'temporalidad variable':null].filter(Boolean).join(' · '):'','Errores usados para la seguridad':k.temp?(k.temp.est?'Mismos meses: '+k.temp.de:'Todo el año'):'','Punto de alarma':k.punto,'Toca pedir':k.pedir?'Sí':'No','Días para la alarma':k.dias,'Riesgo de agotarse':k.pAgotar,'Pedir hasta sin tiendas':k.red?k.red.hastaSin:k.hasta,'Ajuste por tiendas':k.ajRed,'Parte mayoreo':k.red?k.red.pMy:null,'Parte tiendas MF':k.red?k.red.pTi:null,'Inventario MF':k.red?k.red.inv:null,'Número base MF':k.red?k.red.base:null,'Sobrante MF':k.red?k.red.exc:null,'Ofertas en la compra':k.extra&&k.extra.of?k.extra.of.c:null,'Aperturas en la compra':k.extra&&k.extra.ap?k.extra.ap.c:null,'Pedir hasta':k.hasta,'Propuesta':k.propuesta,'Pedir hasta nacional':k.dual&&k.dual.N?k.dual.N.hasta:null,'Pedir hasta importación':k.dual&&k.dual.I?k.dual.I.hasta:null}));
   const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(rows),'Laboratorio');
   if(S.prodK&&S.prodK.size){const pr=[];S.prodK.forEach(z=>{const u=ultimos(z.s,12),o={Clave:z.c,'Descripción':z.n,'Venta 12 meses':u.t,'Venta por mes':Math.round(u.t/12*10)/10,'Últimos 3 meses vs año anterior':u.vs==null?'':Math.round(u.vs*1000)/1000,'Existencia':z.ex,'BO':z.bo,'Insumos':(S.prodDe.get(z.c)||[]).map(([i,f])=>i+' × '+f).join(', ')};
@@ -797,7 +799,8 @@ async function cargarReglas(){
   pintarReglas();
 }
 function hoyISO(){return new Date(Date.now()-new Date().getTimezoneOffset()*6e4).toISOString().slice(0,10);}
-function reglasVigentes(){const h=hoyISO();return(S.reglas||[]).filter(r=>r.activa!==false&&(!r.desde||h>=r.desde)&&(!r.hasta||h<=r.hasta)&&(S.esc||[]).some(e=>e.id===r.escenario_id));}
+function reglasVigentes(){const h=hoyISO();return(S.reglas||[]).filter(r=>r.activa!==false&&(!r.desde||h>=r.desde)&&(!r.hasta||h<=r.hasta)&&(r.escenario_id?(S.esc||[]).some(e=>e.id===r.escenario_id):!!r.abc));}
+const ABCN={'AAA':'AAA · Sagrados','A':'A · Alta','N':'N · Alta','B':'B · Media','C':'C · Media','X':'X · Lenta','Y':'Y · Lenta','NN':'NN · Nuevos'};
 function regTxt(r){return[r.calif?'calificación '+r.calif:null,r.grupo,r.subgrupo,r.subsubgrupo].filter(Boolean).join(' · ')||'todas las claves';}
 function regCombos(){
   const fam=[...(S.D?S.D.claves:[])].filter(k=>!k.consulta),g=$('reg-g').value,sg=$('reg-sg').value,ssg=$('reg-ssg').value;
@@ -805,16 +808,16 @@ function regCombos(){
   $('reg-g').innerHTML=op(fam.map(k=>k.g),g,'Grupo: todos');
   $('reg-sg').innerHTML=op(fam.filter(k=>!g||k.g===g).map(k=>k.sg),sg,'Subgrupo: todos');
   $('reg-ssg').innerHTML=op(fam.filter(k=>(!g||k.g===g)&&(!$('reg-sg').value||k.sg===$('reg-sg').value)).map(k=>k.ssg),ssg,'Sub-sub-grupo: todos');
-  $('reg-esc').innerHTML='<option value="">— Escenario —</option>'+(S.esc||[]).map(e=>'<option value="'+e.id+'">'+esc(e.nombre)+' · '+esc(e.creado_por||'')+' '+String(e.creado_en||'').slice(0,10)+'</option>').join('');
+  $('reg-esc').innerHTML='<option value="">Escenario: variables generales</option>'+(S.esc||[]).map(e=>'<option value="'+e.id+'">'+esc(e.nombre)+' · '+esc(e.creado_por||'')+' '+String(e.creado_en||'').slice(0,10)+'</option>').join('');
 }
 function pintarReglas(){
   if(!$('tb-reg'))return;regCombos();
   $('reg-est').innerHTML=S.reglasOk?'':(S.reglasNota||'');
   const h=hoyISO(),V=new Set(reglasVigentes().map(r=>r.id)),cnt=S.regCnt||new Map();
   const rs=S.reglas||[];
-  $('tb-reg').innerHTML=rs.length?'<tr><th class="l">Aplica a</th><th class="l">Escenario</th><th class="l">Motivo</th><th>Vigencia</th><th>Claves</th><th class="l">Estado</th><th class="l">Quién</th><th></th></tr>'+rs.map(r=>{
-    const e=(S.esc||[]).find(x=>x.id===r.escenario_id),est=r.activa===false?'apagada':!e?'su escenario ya no existe':(r.desde&&h<r.desde)?'aún no empieza':(r.hasta&&h>r.hasta)?'vencida':'vigente';
-    return '<tr><td class="l">'+esc(regTxt(r))+'</td><td class="l">'+esc(e?e.nombre:(r.escenario||'—'))+'</td><td class="l">'+esc(r.motivo||'')+'</td><td>'+(r.desde||r.hasta?(r.desde||'…')+' a '+(r.hasta||'…'):'siempre')+'</td><td>'+(V.has(r.id)?nf(cnt.get(r.id)||0):'—')+'</td><td class="l '+(est==='vigente'?'ok':'d')+'">'+est+'</td><td class="l d">'+esc(r.creado_por||'')+' · '+String(r.creado_en||'').slice(0,10)+'</td>'+
+  $('tb-reg').innerHTML=rs.length?'<tr><th class="l">Aplica a</th><th class="l">Escenario</th><th class="l">ABC asignada</th><th class="l">Motivo</th><th>Vigencia</th><th>Claves</th><th class="l">Estado</th><th class="l">Quién</th><th></th></tr>'+rs.map(r=>{
+    const e=(S.esc||[]).find(x=>x.id===r.escenario_id),est=r.activa===false?'apagada':(r.escenario_id&&!e)?'su escenario ya no existe':(r.desde&&h<r.desde)?'aún no empieza':(r.hasta&&h>r.hasta)?'vencida':'vigente';
+    return '<tr><td class="l">'+esc(regTxt(r))+'</td><td class="l">'+esc(e?e.nombre:r.escenario_id?(r.escenario||'—'):'Variables generales')+'</td><td class="l">'+(r.abc?'<b>'+esc(ABCN[r.abc]||r.abc)+'</b>':'—')+'</td><td class="l">'+esc(r.motivo||'')+'</td><td>'+(r.desde||r.hasta?(r.desde||'…')+' a '+(r.hasta||'…'):'siempre')+'</td><td>'+(V.has(r.id)?nf(cnt.get(r.id)||0):'—')+'</td><td class="l '+(est==='vigente'?'ok':'d')+'">'+est+'</td><td class="l d">'+esc(r.creado_por||'')+' · '+String(r.creado_en||'').slice(0,10)+'</td>'+
       '<td style="white-space:nowrap"><button class="sec" onclick="reglaPin(\''+(r.activa===false?'ENCENDER':'APAGAR')+'\','+r.id+')">'+(r.activa===false?'Encender':'Apagar')+'</button> <button class="sec" style="color:#b91c1c;border-color:#fca5a5" onclick="reglaPin(\'BORRAR\','+r.id+')">Borrar</button></td></tr>';}).join(''):'<tr><td class="d">Sin reglas: todas las claves usan las variables de arriba.</td></tr>';
   // resultado de la prueba por regla
   const RR=S.R&&S.R.porRegla;
@@ -824,19 +827,26 @@ function pintarReglas(){
 // Corre el escenario de cada regla vigente y junta: cada clave toma el resultado del escenario que le toca
 function prepEscenarios(R0){
   const reg=reglasVigentes();S.regCnt=new Map();if(!reg.length){S.asig=null;return false;}
-  const h=hoyISO(),DP=new Map(S.D.claves.map(k=>[k.c,k])),asig=new Map(),porEsc=new Map();
-  R0.claves.forEach(k=>{if(k.consulta)return;const d=DP.get(k.c)||{};const x=LAB.reglaDe(reg,{conf:k.conf,g:d.g,sg:d.sg,ssg:d.ssg},h);if(!x)return;
-    asig.set(k.c,x);S.regCnt.set(x.r.id,(S.regCnt.get(x.r.id)||0)+1);(porEsc.get(x.r.escenario_id)||porEsc.set(x.r.escenario_id,[]).get(x.r.escenario_id)).push(k.c);});
+  // el escenario y la ABC asignada se resuelven por separado: cada uno gana con su regla más específica
+  const regE=reg.filter(r=>r.escenario_id),regA=reg.filter(r=>r.abc&&LAB.ABC_ROT[r.abc]);
+  const h=hoyISO(),DP=new Map(S.D.claves.map(k=>[k.c,k])),asig=new Map(),porEsc=new Map(),ovr={};
+  R0.claves.forEach(k=>{if(k.consulta)return;const d=DP.get(k.c)||{},x0={conf:k.conf,g:d.g,sg:d.sg,ssg:d.ssg};
+    const xe=regE.length?LAB.reglaDe(regE,x0,h):null,xa=regA.length?LAB.reglaDe(regA,x0,h):null;if(!xe&&!xa)return;
+    if(xa)ovr[k.c]=LAB.ABC_ROT[xa.r.abc];
+    asig.set(k.c,{e:xe,a:xa});new Set([xe&&xe.r.id,xa&&xa.r.id].filter(Boolean)).forEach(id=>S.regCnt.set(id,(S.regCnt.get(id)||0)+1));
+    const id=xe?xe.r.escenario_id:0;(porEsc.get(id)||porEsc.set(id,[]).get(id)).push(k.c);});
   if(!asig.size){S.asig=null;return false;}
-  S.asig=asig;S.cola={R0,pend:[...porEsc.keys()],res:new Map(),tot:porEsc.size};return true;
+  S.asig=asig;S.ovr=ovr;S.cola={R0,pend:[...porEsc.keys()],res:new Map(),tot:porEsc.size};return true;
 }
 function sigEscenario(){
   const q=S.cola,id=q.pend.shift();
-  if(id!=null){const e=S.esc.find(x=>x.id===id);$('avance').textContent='Escenario «'+e.nombre+'» ('+(q.tot-q.pend.length)+' de '+q.tot+')…';$('barra').firstElementChild.style.width='0';
-    W.postMessage({tipo:'correr',param:e.parametros||{},comparar:false,id:'esc:'+id});return;}
+  if(id!=null){const e=id?S.esc.find(x=>x.id===id):null;$('avance').textContent=(e?'Escenario «'+e.nombre+'»':'ABC asignada con las variables generales')+' ('+(q.tot-q.pend.length)+' de '+q.tot+')…';$('barra').firstElementChild.style.width='0';
+    W.postMessage({tipo:'correr',param:Object.assign({},e?(e.parametros||{}):S.param,{ROT_OVR:S.ovr||{}}),comparar:false,id:'esc:'+id});return;}
   // juntar
-  const R0=q.R0,claves=R0.claves.map(k=>{const a=S.asig.get(k.c);if(!a)return k;const Re=q.res.get(a.r.escenario_id),ke=Re&&Re.claves.find(z=>z.c===k.c);
-    if(!ke)return k;const e=S.esc.find(x=>x.id===a.r.escenario_id);return Object.assign({},ke,{conf:k.conf,esc:{id:e.id,nombre:e.nombre,regla:regTxt(a.r),reglaId:a.r.id,motivo:a.r.motivo||'',empate:a.empate,confEsc:ke.conf}});});
+  const R0=q.R0,claves=R0.claves.map(k=>{const a=S.asig.get(k.c);if(!a)return k;const eid=a.e?a.e.r.escenario_id:0,Re=q.res.get(eid),ke=Re&&Re.claves.find(z=>z.c===k.c);
+    if(!ke)return k;const e=eid?S.esc.find(x=>x.id===eid):null,rr=(a.e||a.a);
+    return Object.assign({},ke,{conf:k.conf,esc:{id:eid,nombre:e?e.nombre:'Variables generales',regla:regTxt(rr.r),reglaId:rr.r.id,motivo:rr.r.motivo||'',empate:!!(a.e&&a.e.empate),confEsc:ke.conf,
+      abc:a.a?a.a.r.abc:null,abcRegla:a.a?regTxt(a.a.r):null,abcHasta:a.a?a.a.r.hasta:null,abcMotivo:a.a?(a.a.r.motivo||''):''}});});
   const R=Object.assign({},R0,{claves,compuesto:true});
   // resumen junto: el error y la alarma de cada clave salen de su escenario
   const cuenta=k=>!k.consulta&&LAB.ROT_PRUEBA.includes(S.info.get(k.c).rot);
@@ -858,12 +868,12 @@ const CMP_KEY="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJl
 let _sbc=null;const sbc=()=>_sbc||(_sbc=window.supabase.createClient(CMP_URL,CMP_KEY,{auth:{persistSession:false,autoRefreshToken:false,storageKey:'cmp-lab'}}));
 async function reglaPin(acc,id){
   if(!S.reglasOk){toast(S.reglasNota||'Falta la tabla de reglas.');return;}
-  if(acc==='CREAR'&&!$('reg-esc').value){toast('Elige el escenario.');return;}
+  if(acc==='CREAR'&&!$('reg-esc').value&&!$('reg-abc').value){toast('Elige el escenario, la clasificación ABC o los dos.');return;}
   if(acc==='CREAR'&&!$('reg-calif').value&&!$('reg-g').value){toast('Elige al menos la calificación o el grupo.');return;}
   let us=[];try{const{data}=await sbc().from('cmp_usuarios').select('id,nombre,rol,puesto,activo').order('nombre');us=(data||[]).filter(u=>u.activo!==false&&(/JEFE|GERENTE/i.test(u.puesto||'')&&!/COSTO/i.test(u.puesto||'')||/ADMIN/i.test(u.rol||'')));}catch(e){}
   if(!us.length){toast('No encontré usuarios Jefe, Gerente o administrador con PIN.');return;}
   PINACC={acc,id};$('pin-tit').textContent={CREAR:'Agregar regla',APAGAR:'Apagar regla',ENCENDER:'Encender regla',BORRAR:'Borrar regla'}[acc];
-  $('pin-txt').textContent=acc==='CREAR'?'Aplica a: '+regTxt({calif:$('reg-calif').value,grupo:$('reg-g').value,subgrupo:$('reg-sg').value,subsubgrupo:$('reg-ssg').value})+' → '+$('reg-esc').selectedOptions[0].textContent:regTxt((S.reglas||[]).find(r=>r.id===id)||{});
+  $('pin-txt').textContent=acc==='CREAR'?'Aplica a: '+regTxt({calif:$('reg-calif').value,grupo:$('reg-g').value,subgrupo:$('reg-sg').value,subsubgrupo:$('reg-ssg').value})+' → '+[$('reg-esc').value?$('reg-esc').selectedOptions[0].textContent:null,$('reg-abc').value?'ABC '+(ABCN[$('reg-abc').value]||$('reg-abc').value):null].filter(Boolean).join(' + ')+($('reg-desde').value||$('reg-hasta').value?' · del '+($('reg-desde').value||'…')+' al '+($('reg-hasta').value||'…'):''):regTxt((S.reglas||[]).find(r=>r.id===id)||{});
   $('pin-u').innerHTML='<option value="">— Quién autoriza —</option>'+us.map(u=>'<option value="'+u.id+'" data-n="'+esc(u.nombre)+'">'+esc(u.nombre)+(u.puesto?' · '+esc(u.puesto):'')+'</option>').join('');
   $('pin-p').value='';$('pin-err').textContent='';$('pinbg').style.display='flex';$('pin-u').focus();
 }
@@ -873,14 +883,14 @@ async function pinOk(){
   $('pin-btn').disabled=true;
   try{const{data,error}=await sbc().rpc('cmp_verificar_pin',{p_usuario_id:uid,p_pin:pin});if(error)throw error;if(!data){$('pin-err').textContent='PIN incorrecto.';return;}
     const quien=o.dataset.n,{acc,id}=PINACC,ahora=new Date().toISOString();let r;
-    if(acc==='CREAR'){const e=S.esc.find(x=>x.id===Number($('reg-esc').value));
-      r=await sb.from('lab_reglas_escenario').insert({calif:$('reg-calif').value||null,grupo:$('reg-g').value||null,subgrupo:$('reg-sg').value||null,subsubgrupo:$('reg-ssg').value||null,escenario_id:e.id,escenario:e.nombre,motivo:$('reg-mot').value.trim()||null,desde:$('reg-desde').value||null,hasta:$('reg-hasta').value||null,creado_por:quien});}
+    if(acc==='CREAR'){const e=$('reg-esc').value?S.esc.find(x=>x.id===Number($('reg-esc').value)):null;
+      r=await sb.from('lab_reglas_escenario').insert({calif:$('reg-calif').value||null,grupo:$('reg-g').value||null,subgrupo:$('reg-sg').value||null,subsubgrupo:$('reg-ssg').value||null,escenario_id:e?e.id:null,escenario:e?e.nombre:null,abc:$('reg-abc').value||null,motivo:$('reg-mot').value.trim()||null,desde:$('reg-desde').value||null,hasta:$('reg-hasta').value||null,creado_por:quien});}
     else if(acc==='BORRAR')r=await sb.from('lab_reglas_escenario').delete().eq('id',id);
     else r=await sb.from('lab_reglas_escenario').update({activa:acc==='ENCENDER',actualizado_por:quien,actualizado_en:ahora}).eq('id',id);
     if(r.error)throw r.error;
     await sb.from('lab_bitacora').insert({usuario:quien,accion:'REGLA_ESCENARIO_'+acc,detalle:acc==='BORRAR'?(S.reglas||[]).find(x=>x.id===id)||{id}:{id,regla:acc==='CREAR'?regTxt({calif:$('reg-calif').value,grupo:$('reg-g').value,subgrupo:$('reg-sg').value,subsubgrupo:$('reg-ssg').value}):null}});
     pinCerrar();$('reg-mot').value='';toast('Regla guardada. Recalculando…');await cargarReglas();recalcular();
-  }catch(e){$('pin-err').textContent='No se pudo: '+(e.message||e);}
+  }catch(e){const m=String(e.message||e);$('pin-err').textContent=/abc|escenario_id/i.test(m)?'Falta preparar la tabla: corre lab_tablas_09.sql en Supabase y vuelve a intentar.':'No se pudo: '+m;}
   finally{$('pin-btn').disabled=false;}
 }
 async function cargarEsc(){

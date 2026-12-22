@@ -690,7 +690,7 @@ L.correr=(D,Pin,hooks)=>{
       }
       const AHt=AH[b];
       if(!isNaN(AHt)){
-        const p=P.SERVICIO[K[i].rot]||P.SERVICIO_DEF,F=FH[b*nM+E.sel[i]],esc=L.escala(F,PR[b],Hp[i],P);
+        const p=P.SERVICIO[L.rotSrv(K[i],P)]||P.SERVICIO_DEF,F=FH[b*nM+E.sel[i]],esc=L.escala(F,PR[b],Hp[i],P);
         const q=er.de(i,TP[b],Hp[i]).q(p);
         const punto=L.inventario({Fh:F,Dm:F/Hp[i],esc,qServ:q},P).punto;
         const pA=pd!=null?pd*(K[i].lt||0)*P.FACT_ALARMA:null,em=escC[i]/P.H_SEL;
@@ -708,7 +708,7 @@ L.correr=(D,Pin,hooks)=>{
   const E=elegirEn(T),er=erroresEn(T,E);const claves=new Array(n);
   for(let i=0;i<n;i++){
     const k=K[i],u=ultimo[i],b=i*nO+oi(T),m=MET[E.sel[i]],H=Hp[i];let f=u.F[m],par=null;
-    const p=P.SERVICIO[k.rot]||P.SERVICIO_DEF,cob=P.COBERTURA_MESES>0?P.COBERTURA_MESES:(k.pm||1);
+    const p=P.SERVICIO[L.rotSrv(k,P)]||P.SERVICIO_DEF,cob=P.COBERTURA_MESES>0?P.COBERTURA_MESES:(k.pm||1);
     // Regla de temporalidad: fase del mes siguiente, escalón conservador si la temporada es variable, cobertura máxima si va bajando
     let RG=null,cobC=cob;
     // parte del mes en curso que ya pasó: si se usa la venta del mes en curso, el horizonte se cuenta desde hoy (igual que más abajo)
@@ -811,6 +811,9 @@ L.juntarPC=lista=>{const t=new Float64Array(14);lista.forEach(k=>{if(k.pc)for(le
   return{n:t[0],error:t[3]?t[1]/t[3]:null,sesgo:t[3]?t[2]/t[3]:null,atina30:t[7]?t[4]/t[7]:null,muyCorto:t[7]?t[5]/t[7]:null,sePasa:t[7]?t[6]/t[7]:null,
     nCal:t[8],cubre:t[8]?t[9]/t[8]:null,meses:t[8]?t[10]/t[8]:null,objetivo:t[8]?t[11]/t[8]:null,surtido:t[13]?1-t[12]/t[13]:null};};
 // Regla de escenario que le toca a una clave: la más específica (más campos llenos) y, si empatan, la más reciente. x = {conf, g, sg, ssg}
+// Clasificación ABC asignada por una regla del laboratorio (por periodo): cambia la rotación con la que se fija el nivel de servicio
+L.ABC_ROT={'AAA':'SAGRADOS','A':'ALTA ROTACION','N':'ALTA ROTACION','B':'MEDIA ROTACION','C':'MEDIA ROTACION','X':'LENTA ROTACION','Y':'LENTA ROTACION','NN':'NUEVOS'};
+L.rotSrv=(k,P)=>(P&&P.ROT_OVR&&P.ROT_OVR[k.c])||k.rot;
 L.reglaDe=(reglas,x,hoy)=>{let best=null,bs=-1,emp=false;
   for(const r of reglas){if(r.activa===false)continue;if(r.desde&&hoy<r.desde)continue;if(r.hasta&&hoy>r.hasta)continue;
     if(r.calif&&r.calif!==x.conf)continue;if(r.grupo&&r.grupo!==x.g)continue;if(r.subgrupo&&r.subgrupo!==x.sg)continue;if(r.subsubgrupo&&r.subsubgrupo!==x.ssg)continue;
