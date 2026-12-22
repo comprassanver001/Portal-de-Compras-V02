@@ -35,15 +35,15 @@
   function grafica(arr,agot,parte,pprod){
     if(!arr.length)return '<div style="padding:16px;color:#64748b">Sin ventas cargadas.</div>';
     const W=820,H=200,pl=40,pb=40,pt=14;const mx=Math.max(1,...arr.map(x=>Math.max(x.venta||0,x.limpia||0)));const bw=(W-pl-6)/arr.length;
-    let s='<svg viewBox="0 0 '+W+' '+H+'" width="100%" style="max-height:220px"><defs><pattern id="pfz" width="5" height="5" patternTransform="rotate(45)" patternUnits="userSpaceOnUse"><rect width="5" height="5" fill="#fff"/><rect width="2.4" height="5" fill="#fda4af"/></pattern><pattern id="pfact" width="6" height="6" patternTransform="rotate(45)" patternUnits="userSpaceOnUse"><rect width="6" height="6" fill="#ccfbf1"/><rect width="3" height="6" fill="#14b8a6"/></pattern></defs>';
+    const gid=(window.__gid=(window.__gid||0)+1);let s='<svg viewBox="0 0 '+W+' '+H+'" width="100%" style="max-height:220px"><defs><pattern id="pfz'+gid+'" width="5" height="5" patternTransform="rotate(45)" patternUnits="userSpaceOnUse"><rect width="5" height="5" fill="#fff"/><rect width="2.4" height="5" fill="#fda4af"/></pattern><pattern id="pfact'+gid+'" width="6" height="6" patternTransform="rotate(45)" patternUnits="userSpaceOnUse"><rect width="6" height="6" fill="#ccfbf1"/><rect width="3" height="6" fill="#14b8a6"/></pattern></defs>';
     for(let k=0;k<=2;k++){const yy=pt+(H-pt-pb)*(1-k/2);s+='<line x1="'+pl+'" x2="'+W+'" y1="'+yy+'" y2="'+yy+'" stroke="#eef1f6"/><text x="'+(pl-5)+'" y="'+(yy+4)+'" font-size="10" text-anchor="end" fill="#94a3b8">'+n(mx*k/2)+'</text>';}
     arr.forEach((x,i)=>{
       const v=x.limpia!=null?x.limpia:(x.venta||0);const bh=(H-pt-pb)*Math.max(0,v)/mx;const x0=pl+i*bw+2,y0=H-pb-bh;
-      const fill=x.actual?'url(#pfact)':x.excluido?'url(#pfz)':x.usa.includes('ANT')?'#3b82f6':x.usa.includes('PRON')?'#8b5cf6':'#cbd5e1';
+      const fill=x.actual?'url(#pfact'+gid+')':x.excluido?'url(#pfz'+gid+')':x.usa.includes('ANT')?'#3b82f6':x.usa.includes('PRON')?'#8b5cf6':'#cbd5e1';
       const ag=(agot||{})[x.m];
       const tit=fM(x.m)+': venta '+n(x.venta)+(x.ed?' · ED restada → '+n(x.limpia):'')+(x.excluido?' · NO SE USA: '+x.excluido:'')+(x.atipico==='temporada'?' · pico de temporada (se repite el año anterior o el siguiente, o dura varios meses): se usa completo':'')+(x.atipico==='topado'?' · atípico topado a 3× mediana':'')+(ag?' · '+ag+' días agotado':'')+(x.usa.length?' · usado en '+x.usa.map(u=>u==='ANT'?'antecedente':'pronóstico').join(' y '):'');
       s+='<rect x="'+x0+'" y="'+(bh?y0:H-pb-1)+'" width="'+(bw-4)+'" height="'+Math.max(bh,1)+'" rx="2" fill="'+fill+'" stroke="'+(x.actual?'#0f766e':x.excluido?'#fb7185':'none')+'"'+(x.actual?' stroke-dasharray="3 2"':'')+'><title>'+esc(x.actual?fM(x.m)+' (MES ACTUAL, venta parcial): '+n(x.venta)+' · solo seguimiento, no cuenta para el cálculo':tit)+'</title></rect>';
-      if(x.actual)s+='<text x="'+(x0+(bw-4)/2)+'" y="'+(y0-3)+'" font-size="9" font-weight="700" text-anchor="middle" fill="#0f766e">actual</text>';
+      if(x.actual)s+='<text x="'+(x0+(bw-4)/2)+'" y="'+(y0-3)+'" font-size="9" font-weight="700" text-anchor="middle" fill="#0f766e">actual '+n(x.limpia!=null?x.limpia:x.venta)+'</text>';
       const pp=pprod&&pprod[x.m];if(pp&&bh>0){const q=pp.reduce((a,y)=>a+y[1],0),hh=bh*Math.min(1,q/Math.max(x.venta||0,q));
         s+='<rect x="'+x0+'" y="'+(H-pb-hh)+'" width="'+(bw-4)+'" height="'+Math.max(hh,1)+'" rx="2" fill="#db2777" opacity="'+(x.excluido?.4:.75)+'"><title>'+esc(fM(x.m)+': '+n(q)+' de '+n(x.venta)+' es consumo por producción de '+pp.map(y=>y[0]+' ('+n(y[1])+')').join(', '))+'</title></rect>';}
       const ps=parte&&parte[x.m];if(ps&&bh>0){const q=ps.reduce((a,y)=>a+y[1],0),hh=bh*Math.min(1,q/Math.max(x.venta||0,q));

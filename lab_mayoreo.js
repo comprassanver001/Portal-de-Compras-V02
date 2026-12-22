@@ -1,4 +1,4 @@
-// AMBIENTE DE PRUEBAS · Venta de mayoreo por clave para las fichas del portal de prueba (Planeación, Histórico de Inventarios).
+// Venta de mayoreo por clave para las fichas del portal (Planeación, Histórico de Inventarios). Solo lectura.
 // Sale de la plantilla de ventas mensuales cargada en el Laboratorio (hoja VENTAS_MAYOREO → tablas lab_red y lab_red_meta).
 // El mayoreo es parte de la venta SANVER (SANVER = mayoreo + distribución a tiendas).
 (function(){
@@ -17,7 +17,10 @@
       var r=await sb.from('lab_red').select('clave,datos').in('clave',lst.map(function(x){return x[0];}));if(r.error||!r.data||!r.data.length)return;
       var v={},hay=false;r.data.forEach(function(row){var f=(lst.find(function(x){return x[0]===Number(row.clave);})||[0,1])[1],p=(row.datos||{}).my||[];
         for(var i=0;i<p.length;i+=2){var m=mt.meses[p[i]];if(m){v[m]=(v[m]||0)+(Number(p[i+1])||0)*f;hay=true;}}});
-      if(!hay)return;mt.meses.forEach(function(m){if(v[m]==null)v[m]=0;});o.ventas.MAYOREO=v;o.myEn=mt.en;
+      if(!hay)return;mt.meses.forEach(function(m){if(v[m]==null)v[m]=0;});
+      // el mes en curso (y cualquier mes que no traiga la plantilla) sale de la carga diaria (plan_ventas MAYOREO, RP02-24)
+      var pv=o.ventas.MAYOREO||{};Object.keys(pv).forEach(function(m){if(mt.meses.indexOf(m)<0&&pv[m]!=null)v[m]=Number(pv[m])||0;});
+      o.ventas.MAYOREO=v;o.myEn=mt.en;
     }catch(e){}
   };
   // texto del resumen: venta de mayoreo de los últimos 12 meses cerrados y su parte de la venta SANVER
