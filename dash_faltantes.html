@@ -640,6 +640,10 @@ async function labReclasificar(d){
       d.AREA[cl]=Object.assign({},o,st(sk,skA,bd));});
     // listas de faltantes por día: se muestran con la rotación asignada
     Object.keys(d.faltDia||{}).forEach(f=>{(d.faltDia[f]||[]).forEach(a=>{const g=asg.get(String(a[0]));if(g&&(!g.desde||f>=g.desde)&&(!g.hasta||f<=g.hasta)&&VAL.includes(a[4])){a[4]=g.rot;a[6]=g.abc;}});});
+    // claves faltantes del último día (lupa de las tablas): se pasan a la lista de su rotación asignada
+    const DF=d.detFalt||d.faltDetalle;if(DF)Object.keys(DF).forEach(c=>{const cc=DF[c];Object.keys(cc).forEach(rot=>{if(!VAL.includes(rot))return;
+      cc[rot]=(cc[rot]||[]).filter(x=>{const g=asg.get(String(x.clave));if(!g||g.rot===rot||(g.desde&&uf<g.desde)||(g.hasta&&uf>g.hasta))return true;
+        const y=Object.assign({},x,{clmov:g.rot,clasificacion:g.abc});(cc[g.rot]=cc[g.rot]||[]).push(y);return false;});});});
     d.labABC={claves:asg.size,movidos:n};console.info('ABC asignada (laboratorio): '+n+' claves-día movidas de rotación ('+asg.size+' claves con regla)');
   }catch(e){console.warn('ABC asignada (laboratorio):',e);}
   return d;
