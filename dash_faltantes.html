@@ -1826,7 +1826,9 @@ function bRow(comp,cl,d,showObj,isA,isF,rs){
   const picoRow=`<tr id="pr-${pek}" class="picorow" style="display:none"><td colspan="20"><div></div></td></tr>`;
   return`<tr style="${bg}${bt}">${cTd}<td style="border-right:1px solid #dde2ec;${bg}">${dot}${CLL[cl]||cl}</td><td class="num" style="border-right:1px solid #dde2ec">${(d.skus||0).toLocaleString()}</td>${objTd}<td class="num" style="background:#f0faf3">${d.f1||0}</td>${pc(d.pct_f1!=null?d.pct_f1:undefined,cl,d.f1)}${f2Cell}${pc(d.pct_f2,cl,d.f2)}${picoCell}${pc(d.pct_pico,cl,d.pico)}</tr>${picoRow}${xRow}`;
 }
-function togX(key){const row=document.getElementById('xr-'+key);if(!row)return;if(xRows.has(key)){xRows.delete(key);row.style.display='none';}else{xRows.add(key);row.style.display='table-row';if(!row.dataset.r)renderX(key,row);}}
+// la celda del comprador abarca sus renglones con rowspan: al abrir o cerrar la lista de claves se ajusta para que la tabla no se descuadre
+function spanX(row,dl){let t=row.previousElementSibling;while(t){const c=t.querySelector('td[rowspan]');if(c){c.rowSpan=Math.max(1,c.rowSpan+dl);return;}t=t.previousElementSibling;}}
+function togX(key){const row=document.getElementById('xr-'+key);if(!row)return;if(xRows.has(key)){xRows.delete(key);row.style.display='none';spanX(row,-1);}else{xRows.add(key);row.style.display='table-row';spanX(row,1);if(!row.dataset.r)renderX(key,row);}}
 let _faltActual={key:null,comp:null,cl:null,claves:[]};
 function renderX(key,row){
   const[comp,cl]=key.split('||'),fd=G.detFalt||{};
