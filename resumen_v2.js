@@ -12,7 +12,8 @@
     if(error||!pub)throw new Error(error?error.message:'sin cálculo publicado');
     const{data:blob,error:e2}=await sb.storage.from('respaldos').download(pub.ruta);if(e2)throw e2;
     const txt=pub.ruta.endsWith('.gz')?await new Response(blob.stream().pipeThrough(new DecompressionStream('gzip'))).text():await blob.text();
-    const est=JSON.parse(txt);const mes=est.fecha.slice(0,7);const ini=mes+'-01';
+    // en el portal de pruebas se usa el cálculo del laboratorio (incluye la ABC asignada por regla); en producción no existe LABAPL
+    let est=JSON.parse(txt);if(window.LABAPL&&LABAPL.aplicar){try{est=await LABAPL.aplicar(sb,est);}catch(e){}}const mes=est.fecha.slice(0,7);const ini=mes+'-01';
     // Claves restringidas vigentes (activas, menos de 30 días): no cuentan en la tarjeta de Riesgo
     let restr=new Set();try{const{data}=await sb.from('claves_restringidas').select('clave,comprador,activa,autorizado_en').eq('activa',true);
       (data||[]).forEach(x=>{const b=x.autorizado_en?new Date(String(x.autorizado_en).slice(0,10)+'T12:00:00'):null;if(b&&!isNaN(b)&&Math.floor((Date.now()-b.getTime())/864e5)>=30)return;restr.add(String(x.clave).trim()+'||'+String(x.comprador||'').trim().toUpperCase());});}catch(e){}

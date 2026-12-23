@@ -11,7 +11,7 @@
 <script src="lab_bo.js?v=20261125b" charset="utf-8"></script>
 <script src="lab_aplicar.js?v=20261222b" charset="utf-8"></script>
 <script src="plan_fotos.js?v=20261105a" charset="utf-8"></script>
-<script src="resumen_v2.js?v=20261127a" charset="utf-8"></script>
+<script src="resumen_v2.js?v=20261222c" charset="utf-8"></script>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
 <style>
   *{box-sizing:border-box;margin:0;padding:0}
@@ -2537,6 +2537,12 @@ async function tgPaginar(build){
     out=out.concat(data);
     i+=data.length;   // avanza lo que realmente llegó (Supabase puede limitar a menos de 1000 por página)
     if(i>200000)break;
+  }
+  // Ambiente de pruebas: ABC asignada por regla del laboratorio (por periodo): en los días de su vigencia la clave se cuenta con esa rotación
+  if(window.LABAPL&&out.length&&out[0].rotacion!==undefined&&out[0].clave!==undefined&&out[0].fecha!==undefined){
+    try{await LABAPL.cargar(sb);const VAL=['SAGRADOS','ALTA ROTACIÓN','MEDIA ROTACIÓN','LENTA ROTACIÓN'];
+      out.forEach(r=>{const a=LABAPL.abcDe(r.clave,String(r.fecha).slice(0,10));if(!a)return;const ro=String(r.rotacion||'').trim().toUpperCase();if(!VAL.includes(ro))return;
+        r.rotacionOrig=r.rotacion;r.rotacion=P.ROT_X[a.rot]||a.rot;if(r.clasificacion!==undefined){r.clasificacionOrig=r.clasificacion;r.clasificacion=a.abc;}});}catch(e){console.warn('ABC asignada (laboratorio):',e);}
   }
   return out;
 }
