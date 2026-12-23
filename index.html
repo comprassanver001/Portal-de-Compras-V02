@@ -600,6 +600,26 @@ async function cargarResumen(){
   if(RES.cargando)return RES.cargando;
   RES.cargando=cargarResumenReal().finally(()=>{RES.cargando=null;});return RES.cargando;
 }
+// Ambiente de pruebas: ABC asignada por regla del laboratorio. Todas las listas de Mi Resumen que traen clasificación
+// (faltantes, faltantes nuevos, prolongados, riesgo…) se muestran con la rotación asignada y se reordenan sus conteos por clasificación.
+function labAlarmas(al){
+  try{
+    if(!window.LABAPL||!LABAPL.pub||!LABAPL.pub.mapa||!Array.isArray(al))return al;
+    const f=(RES.resumen&&RES.resumen.uf)||null,VAL=['SAGRADOS','ALTA ROTACIÓN','MEDIA ROTACIÓN','LENTA ROTACIÓN'];
+    const ETQ={'SAGRADOS':'Sagrados','ALTA ROTACIÓN':'Alta','MEDIA ROTACIÓN':'Media','LENTA ROTACIÓN':'Lenta','NUEVOS':'Productos nuevos'},ORD=['SAGRADOS','ALTA ROTACIÓN','MEDIA ROTACIÓN','LENTA ROTACIÓN','NUEVOS'];
+    const CAMPOS=['Clasif.Mov','Clasificación','Clasificacion','Rotación','Rotacion','Clasificación por movimiento'];
+    return al.map(r=>{const d=r&&r.datos;if(!d||!Array.isArray(d.items)||!d.items.length)return r;let cam=false;
+      const items=d.items.map(it=>{const c=it.Clave!=null?it.Clave:it.clave;if(c==null)return it;const a=LABAPL.abcDe(c,f);if(!a)return it;
+        const k=CAMPOS.find(x=>it[x]!=null);if(!k)return it;const v=String(it[k]).trim().toUpperCase(),vn=P.ROT_X[v.normalize('NFD').replace(/[\u0300-\u036f]/g,'')]||v;
+        if(!VAL.includes(vn))return it;const nv=P.ROT_X[a.rot]||a.rot;if(nv===vn)return it;cam=true;
+        return Object.assign({},it,{[k]:k==='Clasif.Mov'||/ROTACI/i.test(v)||v==='SAGRADOS'?nv:(ETQ[nv]||nv),'ABC asignada':a.abc});});
+      if(!cam)return r;
+      items.sort((x,y)=>{const ix=CAMPOS.find(k=>x[k]!=null),iy=CAMPOS.find(k=>y[k]!=null);const rx=ORD.indexOf(String(ix?x[ix]:'').toUpperCase()),ry=ORD.indexOf(String(iy?y[iy]:'').toUpperCase());return(rx<0?9:rx)-(ry<0?9:ry);});
+      const nd=Object.assign({},d,{items});
+      if(d.porClmov){const pc={};ORD.forEach(m=>{const n=items.filter(it=>{const k=CAMPOS.find(x=>it[x]!=null);return k&&String(it[k]).toUpperCase()===m;}).length;if(n)pc[ETQ[m]]=n;});nd.porClmov=pc;}
+      return Object.assign({},r,{datos:nd});});
+  }catch(e){console.warn('ABC asignada (laboratorio) en Mi Resumen:',e);return al;}
+}
 async function cargarResumenReal(){
   const cont=document.getElementById('res-content');
   RES.alarmas=null;RES._marcas=null;
@@ -613,7 +633,8 @@ async function cargarResumenReal(){
   RES.alarmas=a.data;
   // V2: Riesgo, Sobre inventario, Pedidos propuestos, Target y OTIF salen del cálculo del portal
   RES.base=a.data;
-  try{RES._marcas=null;RES.v2=await RESUMEN_V2.cargar(sb);RES.alarmas=RESUMEN_V2.aplicar(RES.base,RES.v2,resConBO());}
+  RES.resumen=d.data?d.data.payload:null;
+  try{RES._marcas=null;if(window.LABAPL)try{await LABAPL.cargar(sb);}catch(e){}RES.v2=await RESUMEN_V2.cargar(sb);RES.alarmas=labAlarmas(RESUMEN_V2.aplicar(RES.base,RES.v2,resConBO()));}
   catch(e){console.warn('Mi Resumen V2:',e);RES.v2err=e.message||String(e);}
   RES.resumen=d.data?d.data.payload:null;RES.t=Date.now();
   // Selector de comprador
@@ -640,7 +661,7 @@ function togMes(el){const m=el.dataset.m;
 }
 // Mi Resumen con o sin BO del CEDI (default sin BO): solo cambian Riesgo, Sobre inventario y Pedidos propuestos
 function resConBO(){const x=document.getElementById('res-bo');return !!x&&x.value==='1';}
-function resCambiaBO(){if(!RES.base||!RES.v2)return;RES.alarmas=RESUMEN_V2.aplicar(RES.base,RES.v2,resConBO());renderResumen();}
+function resCambiaBO(){if(!RES.base||!RES.v2)return;RES.alarmas=labAlarmas(RESUMEN_V2.aplicar(RES.base,RES.v2,resConBO()));renderResumen();}
 function alarmaDe(comp,tipo){return (RES.alarmas||[]).find(r=>r.comprador===comp&&r.tipo===tipo);}
 // ═══════════ INCIDENCIAS (Seguimiento a Devoluciones) ═══════════
 const INCIDENCIAS_URL='https://raw.githubusercontent.com/ftrevinor001-tr/dashboard-reclamaciones/main/datos.xlsx';

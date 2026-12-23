@@ -609,9 +609,12 @@ async function labReclasificar(d){
     if(!asg.size)return d;
     const F=d.fechas,fset=new Set(F),f0=F[0],fN=F[F.length-1];
     const det=[],ks=[...asg.keys()];
-    for(let i=0;i<ks.length;i+=200)for(let o=0;;o+=1000){const{data,error}=await sb.from('detalle_diario').select('fecha,clave,rotacion,estatus,comprador,clasificacion').in('clave',ks.slice(i,i+200)).gte('fecha',f0).lte('fecha',fN).order('fecha').range(o,o+999);
+    for(let i=0;i<ks.length;i+=200)for(let o=0;;o+=1000){const{data,error}=await sb.from('detalle_diario').select('fecha,clave,rotacion,estatus,comprador,clasificacion,meses_inv,obj_meses,existencias,back_order,grupo,marca').in('clave',ks.slice(i,i+200)).gte('fecha',f0).lte('fecha',fN).order('fecha').range(o,o+999);
       if(error)throw error;det.push(...data);if(data.length<1000)break;}
     const VAL=['SAGRADOS','ALTA ROTACIÓN','MEDIA ROTACIÓN','LENTA ROTACIÓN'],EXA='ALEJANDRO';
+    // Meses de inventario vs objetivo: celdas por comprador × día × grupo × rotación × marca
+    const SI=d.sobreInv,ci=new Map();if(SI&&SI.celdas)SI.celdas.forEach(z=>ci.set([z.c,z.dia,z.g,z.rot,z.mar].join('||'),z));
+    const FM=P.R.FACT_MAX,r2=v=>+(+v).toFixed(2);
     const uf=d.uf,mA=d.mA,mesesU=F.filter(f=>f.startsWith(mA)),mAn=d.mAn,fAnt=mAn?F.filter(f=>f.startsWith(mAn)):[],lastAnt=fAnt.length?fAnt[fAnt.length-1]:d.pf;
     const skD={};  // cambios de SKUs: comprador||rotación||fecha → delta (solo uf y lastAnt)
     const add=(o,k,v)=>{o[k]=(o[k]||0)+v;};
@@ -624,6 +627,13 @@ async function labReclasificar(d){
       // SKUs al cierre de cada mes (bono) y de los días que usan las tarjetas
       const m=f.slice(0,7),mp=d.skuMes&&d.skuMes[m];if(mp&&mp.__cierre===f){[c,'__A__'].forEach(q=>{mp[q+'||'+de]=Math.max(0,(mp[q+'||'+de]||0)-1);mp[q+'||'+a]=(mp[q+'||'+a]||0)+1;});}
       if(f===uf||f===lastAnt){add(skD,c+'||'+de+'||'+f,-1);add(skD,c+'||'+a+'||'+f,1);}
+      if(SI){const mi=+x.meses_inv||0;if(mi>0){const g2=String(x.grupo||'').trim().toUpperCase()||'(SIN GRUPO)',mar=String(x.marca||'').trim().toUpperCase()||'(SIN MARCA)';
+        const k1=[c,f,g2,de,mar].join('||'),z1=ci.get(k1);if(z1&&z1.n>0){const obj=+x.obj_meses||0,lim=obj*FM,ex=+x.existencias||0,bo=+x.back_order||0,mib=ex>0?mi*(ex+bo)/ex:mi,exc=mi>lim?mi-lim:0;
+          const k2=[c,f,g2,a,mar].join('||');let z2=ci.get(k2);if(!z2){z2={c,dia:f,g:g2,rot:a,mar,sm:0,so:0,sob:0,smb:0,n:0,exc:0};SI.celdas.push(z2);ci.set(k2,z2);}
+          z1.sm=r2(z1.sm-mi);z1.so=r2(z1.so-lim);z1.sob=r2(z1.sob-obj);z1.smb=r2(z1.smb-mib);z1.n--;z1.exc=r2(Math.max(0,z1.exc-exc));
+          z2.sm=r2(z2.sm+mi);z2.so=r2(z2.so+lim);z2.sob=r2(z2.sob+obj);z2.smb=r2(z2.smb+mib);z2.n++;z2.exc=r2(z2.exc+exc);
+          if(SI.rots&&!SI.rots.includes(a))SI.rots.push(a);}}
+        const T=d.topExceso&&d.topExceso.porDiaComp&&d.topExceso.porDiaComp[f+'||'+c];if(T)T.forEach(t=>{if(String(t.clave)===String(x.clave))t.rot=a;});}
       if(A){const ab=String(x.clasificacion||'').trim().toUpperCase()||'(SIN ABC)',k1=c+'||'+de+'||'+ab,k2=c+'||'+a+'||'+ab;
         const mv=o=>{if(o&&o[k1]>0){o[k1]--;o[k2]=(o[k2]||0)+1;}};if(est==='FALTANTE')mv((A.faltDiarios||{})[f]);mv((A.skusCierre||{})[f]);
         if(A.rotList&&!A.rotList.includes(a))A.rotList.push(a);}});
