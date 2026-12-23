@@ -800,6 +800,7 @@ async function cargarReglas(){
 }
 function hoyISO(){return new Date(Date.now()-new Date().getTimezoneOffset()*6e4).toISOString().slice(0,10);}
 function reglasVigentes(){const h=hoyISO();return(S.reglas||[]).filter(r=>r.activa!==false&&(!r.desde||h>=r.desde)&&(!r.hasta||h<=r.hasta)&&(r.escenario_id?(S.esc||[]).some(e=>e.id===r.escenario_id):!!r.abc));}
+const LAB_fLocal=t=>{const d=new Date(t);if(isNaN(d))return null;const z=n=>String(n).padStart(2,'0');return d.getFullYear()+'-'+z(d.getMonth()+1)+'-'+z(d.getDate());};
 const ABCN={'AAA':'AAA · Sagrados','A':'A · Alta','N':'N · Alta','B':'B · Media','C':'C · Media','X':'X · Lenta','Y':'Y · Lenta','NN':'NN · Nuevos'};
 function regTxt(r){return[r.calif?'calificación '+r.calif:null,r.grupo,r.subgrupo,r.subsubgrupo].filter(Boolean).join(' · ')||'todas las claves';}
 function regCombos(){
@@ -846,7 +847,7 @@ function sigEscenario(){
   const R0=q.R0,claves=R0.claves.map(k=>{const a=S.asig.get(k.c);if(!a)return k;const eid=a.e?a.e.r.escenario_id:0,Re=q.res.get(eid),ke=Re&&Re.claves.find(z=>z.c===k.c);
     if(!ke)return k;const e=eid?S.esc.find(x=>x.id===eid):null,rr=(a.e||a.a);
     return Object.assign({},ke,{conf:k.conf,esc:{id:eid,nombre:e?e.nombre:'Variables generales',regla:regTxt(rr.r),reglaId:rr.r.id,motivo:rr.r.motivo||'',empate:!!(a.e&&a.e.empate),confEsc:ke.conf,
-      abc:a.a?a.a.r.abc:null,abcRegla:a.a?regTxt(a.a.r):null,abcHasta:a.a?a.a.r.hasta:null,abcDesde:a.a?a.a.r.desde:null,abcMotivo:a.a?(a.a.r.motivo||''):''}});});
+      abc:a.a?a.a.r.abc:null,abcRegla:a.a?regTxt(a.a.r):null,abcHasta:a.a?a.a.r.hasta:null,abcDesde:a.a?a.a.r.desde:null,abcCreado:a.a&&a.a.r.creado_en?LAB_fLocal(a.a.r.creado_en):null,abcMotivo:a.a?(a.a.r.motivo||''):''}});});
   const R=Object.assign({},R0,{claves,compuesto:true});
   // resumen junto: el error y la alarma de cada clave salen de su escenario
   const cuenta=k=>!k.consulta&&LAB.ROT_PRUEBA.includes(S.info.get(k.c).rot);
@@ -946,7 +947,7 @@ async function publicar(){
     const datos=S.R.claves.map(k=>{const e=E.get(k.c),i=S.info.get(k.c);let inn=0,mas=0;
       if(e&&e.validacion==='VALIDO'){let f=1;if(P.norm(e.uni_compra)!==P.norm(i.u))f=e.factor_conv||0;inn=(e.inner_cant||0)*f;mas=(e.master_cant||0)*f;}
       const n3=x=>x==null||isNaN(x)?null:r1(x);
-      return[k.c,r1(k.Dm),r1(k.punto),r1(k.hasta),k.conf,r1(inn),r1(mas),n3(k.seguridad),n3(k.H),n3(k.cob),k.servicio,k.red?n3(k.red.aj):null,k.tipo,n3(k.errRel),n3(k.pAgotar),k.par?n3(k.par.v):null,k.par?n3(k.par.cierre):null,k.par?n3(k.par.antes):null,k.red?n3(k.red.hastaSin):null,k.dual&&k.dual.N?n3(k.dual.N.punto):null,k.dual&&k.dual.N?n3(k.dual.N.hasta):null,k.dual&&k.dual.I?n3(k.dual.I.punto):null,k.dual&&k.dual.I?n3(k.dual.I.hasta):null,k.extra&&k.extra.of?n3(k.extra.of.c):null,k.extra&&k.extra.ap?n3(k.extra.ap.c):null,k.extra&&k.extra.of?n3(k.extra.of.h):null,k.extra&&k.extra.ap?n3(k.extra.ap.h):null,(k.cm||[]).map(z=>[P.ym(S.mes0,z[0]),z[1],z[2]]),k.esc&&k.esc.abc?[k.esc.abc,k.esc.abcHasta||null,k.esc.abcRegla||'',k.esc.abcDesde||null]:null];});
+      return[k.c,r1(k.Dm),r1(k.punto),r1(k.hasta),k.conf,r1(inn),r1(mas),n3(k.seguridad),n3(k.H),n3(k.cob),k.servicio,k.red?n3(k.red.aj):null,k.tipo,n3(k.errRel),n3(k.pAgotar),k.par?n3(k.par.v):null,k.par?n3(k.par.cierre):null,k.par?n3(k.par.antes):null,k.red?n3(k.red.hastaSin):null,k.dual&&k.dual.N?n3(k.dual.N.punto):null,k.dual&&k.dual.N?n3(k.dual.N.hasta):null,k.dual&&k.dual.I?n3(k.dual.I.punto):null,k.dual&&k.dual.I?n3(k.dual.I.hasta):null,k.extra&&k.extra.of?n3(k.extra.of.c):null,k.extra&&k.extra.ap?n3(k.extra.ap.c):null,k.extra&&k.extra.of?n3(k.extra.of.h):null,k.extra&&k.extra.ap?n3(k.extra.ap.h):null,(k.cm||[]).map(z=>[P.ym(S.mes0,z[0]),z[1],z[2]]),k.esc&&k.esc.abc?[k.esc.abc,k.esc.abcHasta||null,k.esc.abcRegla||'',k.esc.abcDesde||null,k.esc.abcCreado||null]:null];});
     msg.textContent='Guardando…';
     const{error}=await sb.from('lab_publicacion').upsert({id:'vigente',fecha_calculo:S.fecha,parametros:Object.assign({},S.param,S.asig?{_reglas:reglasVigentes().map(r=>({id:r.id,aplica:regTxt(r),escenario:r.escenario,motivo:r.motivo,desde:r.desde,hasta:r.hasta,claves:(S.regCnt||new Map()).get(r.id)||0}))}:{}),resumen:resumenAct(),datos,creado_por:quien,creado_en:new Date().toISOString()},{onConflict:'id'});
     if(error)throw error;

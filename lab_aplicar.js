@@ -26,14 +26,18 @@
   // ABC asignada por regla del laboratorio: AAA = Sagrados, A = Alta, B/C = Media, X = Lenta (rotación sin acento, como el cálculo)
   A.ROT_ABC={'AAA':'SAGRADOS','A':'ALTA ROTACION','N':'ALTA ROTACION','B':'MEDIA ROTACION','C':'MEDIA ROTACION','X':'LENTA ROTACION','Y':'LENTA ROTACION','NN':'NUEVOS'};
   // devuelve la ABC asignada de la clave si el día f está dentro del periodo de la regla
-  A.abcDe=function(c,f){var m=A.pub&&A.pub.mapa;if(!m)return null;var x=m.get(Number(c));if(!x||!x.e||!x.e.abc)return null;var a=x.e.abc,ds=a[3]||null,hs=a[1]||null;
+  // hist=true (bono, tablero, faltantes por día): cuenta desde que se creó la regla (decisión de Fernando, 22-dic), aunque su «desde» sea anterior.
+  // hist=false (Planeación, Propuestas, Calendario): clasificación vigente hoy.
+  A.fLocal=function(t){var d=new Date(t);if(isNaN(d))return null;var z=function(n){return(n<10?'0':'')+n;};return d.getFullYear()+'-'+z(d.getMonth()+1)+'-'+z(d.getDate());};
+  A.abcDe=function(c,f,hist){var m=A.pub&&A.pub.mapa;if(!m)return null;var x=m.get(Number(c));if(!x||!x.e||!x.e.abc)return null;var a=x.e.abc,ds=a[3]||null,hs=a[1]||null;
+    if(hist!==false){var cr=a[4]||(A.pub.creado_en?A.fLocal(A.pub.creado_en):null);if(cr&&(!ds||cr>ds))ds=cr;}
     if(f&&ds&&f<ds)return null;if(f&&hs&&f>hs)return null;var rot=A.ROT_ABC[a[0]];return rot?{abc:a[0],rot:rot,hasta:hs,desde:ds,regla:a[2]}:null;};
   A.fila=function(r,x,fecha){
     var ex=Number(r.ex)||0,bo=Math.max(0,Number(r.bo)||0),lt=Number(r.lt)||0,pm=Number(r.pm)||0,r2=function(v){return Math.round(v*100)/100;};
     r.lab={D:r.D,s:r.s,s0:r.s0,est:r.est,h:x.h,p:x.p,cf:x.cf,d:x.d,e:x.e};
     // ABC asignada por una regla del laboratorio (por periodo): se muestra como ABC de la clave; la rotación (indicadores y bono) no cambia
     // también la rotación: durante el periodo de la regla la clave se ve y se cuenta con la clasificación asignada
-    if(x.e&&x.e.abc){var aa=A.abcDe(r.c,fecha);if(aa){r.abcOrig=r.abc;r.rotOrig=r.rot;r.abc=aa.abc;r.rot=aa.rot;r.abcA=aa;}}
+    if(x.e&&x.e.abc){var aa=A.abcDe(r.c,null,false);if(aa){r.abcOrig=r.abc;r.rotOrig=r.rot;r.abc=aa.abc;r.rot=aa.rot;r.abcA=aa;}}
     r.D=Math.round(x.d*10000)/10000;r.bD='MOTOR DEL LABORATORIO · confiabilidad '+x.cf;
     if(x.d>0){r.mi=r2(ex/x.d);r.miB=r2((ex+bo)/x.d);}
     if(x.d>0&&['RIESGO','OPTIMO','SOBRE INVENTARIO'].indexOf(r.est)>=0){
