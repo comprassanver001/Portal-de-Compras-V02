@@ -16,7 +16,7 @@ window.idbPut=function(key,val){return new Promise((res,rej)=>{const r=indexedDB
 <script src="plan_logica.js?v=20261222b" charset="utf-8"></script>
 <script src="lab_bo.js?v=20261125b" charset="utf-8"></script>
 <script src="lab_mayoreo.js?v=20261126b" charset="utf-8"></script>
-<script src="lab_aplicar.js?v=20261222c" charset="utf-8"></script>
+<script src="lab_aplicar.js?v=20261222d" charset="utf-8"></script>
 <script src="plan_fotos.js?v=20261105a" charset="utf-8"></script>
 <script src="plan_ficha.js?v=20261222a" charset="utf-8"></script>
 <style>
@@ -605,7 +605,7 @@ async function labReclasificar(d){
     if(!window.LABAPL||!d||!d.compClByDay||!d.fechas)return d;
     const sb=window.__SB||(window.__SB=window.supabase.createClient(window.SB_URL,window.SB_KEY));
     const pub=await LABAPL.cargar(sb);if(!pub||!pub.mapa)return d;
-    const asg=new Map();pub.mapa.forEach((x,c)=>{const a=x&&x.e&&x.e.abc;if(!a)return;const rot=LABAPL.ROT_ABC[a[0]];if(!rot)return;const ds=a[3]||null,cr=a[4]||(pub.creado_en?LABAPL.fLocal(pub.creado_en):null);asg.set(String(c),{abc:a[0],rot:P.ROT_X[rot]||rot,desde:cr&&(!ds||cr>ds)?cr:ds,hasta:a[1]||null});});
+    const asg=new Map();pub.mapa.forEach((x,c)=>{const a=x&&x.e&&x.e.abc;if(!a)return;const rot=LABAPL.ROT_ABC[a[0]];if(!rot)return;const ds=a[3]||null,cr=pub.parametros&&pub.parametros._abcDesdeRegla?null:(a[4]||(pub.creado_en?LABAPL.fLocal(pub.creado_en):null));asg.set(String(c),{abc:a[0],rot:P.ROT_X[rot]||rot,desde:cr&&(!ds||cr>ds)?cr:ds,hasta:a[1]||null});});
     if(!asg.size)return d;
     const F=d.fechas,fset=new Set(F),f0=F[0],fN=F[F.length-1];
     const det=[],ks=[...asg.keys()];

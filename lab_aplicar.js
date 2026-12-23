@@ -30,7 +30,7 @@
   // hist=false (Planeación, Propuestas, Calendario): clasificación vigente hoy.
   A.fLocal=function(t){var d=new Date(t);if(isNaN(d))return null;var z=function(n){return(n<10?'0':'')+n;};return d.getFullYear()+'-'+z(d.getMonth()+1)+'-'+z(d.getDate());};
   A.abcDe=function(c,f,hist){var m=A.pub&&A.pub.mapa;if(!m)return null;var x=m.get(Number(c));if(!x||!x.e||!x.e.abc)return null;var a=x.e.abc,ds=a[3]||null,hs=a[1]||null;
-    if(hist!==false){var cr=a[4]||(A.pub.creado_en?A.fLocal(A.pub.creado_en):null);if(cr&&(!ds||cr>ds))ds=cr;}
+    if(hist!==false&&!(A.pub.parametros&&A.pub.parametros._abcDesdeRegla)){var cr=a[4]||(A.pub.creado_en?A.fLocal(A.pub.creado_en):null);if(cr&&(!ds||cr>ds))ds=cr;}
     if(f&&ds&&f<ds)return null;if(f&&hs&&f>hs)return null;var rot=A.ROT_ABC[a[0]];return rot?{abc:a[0],rot:rot,hasta:hs,desde:ds,regla:a[2]}:null;};
   A.fila=function(r,x,fecha){
     var ex=Number(r.ex)||0,bo=Math.max(0,Number(r.bo)||0),lt=Number(r.lt)||0,pm=Number(r.pm)||0,r2=function(v){return Math.round(v*100)/100;};

@@ -144,6 +144,7 @@ tr.clk{cursor:pointer}tr.clk:hover{background:#f3f6fc}tr.sel{background:#e3ecfb}
         <select id="reg-g" onchange="regCombos()"></select><select id="reg-sg" onchange="regCombos()"></select><select id="reg-ssg"></select>
         <select id="reg-esc"></select>
         <select id="reg-abc" title="Clasificación ABC que toman las claves de la regla durante la vigencia (cambia su nivel de servicio)"><option value="">ABC: la de cada clave</option><option value="AAA">ABC asignada: AAA · Sagrados</option><option value="A">ABC asignada: A · Alta</option><option value="B">ABC asignada: B · Media</option><option value="C">ABC asignada: C · Media</option><option value="X">ABC asignada: X · Lenta</option></select>
+        <label class="d" style="display:inline-flex;align-items:center;gap:4px;margin-left:6px" title="Se guarda al aplicar el cálculo al portal de pruebas"><input type="checkbox" id="abc-retro"> Bono e indicadores: contar la ABC asignada desde la fecha «desde» de la regla (apagado: desde el día en que se creó la regla)</label>
         <input id="reg-mot" placeholder="Motivo (opcional): oferta, temporada…" style="width:220px">
         <label class="d">desde <input type="date" id="reg-desde"></label><label class="d">hasta <input type="date" id="reg-hasta"></label>
         <button onclick="reglaPin('CREAR')">Agregar regla</button>
@@ -823,7 +824,7 @@ function pintarReglas(){
   // resultado de la prueba por regla
   const RR=S.R&&S.R.porRegla;
   $('tb-reg-res').innerHTML=RR&&RR.length?'<tr><th class="l">Resultado de la prueba con historial</th><th class="l">Escenario</th><th>Claves</th><th>Error del pronóstico</th><th>Se queda muy corto</th><th>La alarma avisó a tiempo</th><th>Punto de alarma (meses)</th></tr>'+
-    RR.map(x=>'<tr><td class="l">'+esc(x.txt)+'</td><td class="l">'+esc(x.esc)+'</td><td>'+nf(x.n)+'</td><td>'+pc(x.m.error)+'</td><td>'+pc(x.m.muyCorto)+'</td><td>'+pc(x.m.cubre)+'</td><td>'+nf(x.m.meses,2)+'</td></tr>').join(''):'';
+    RR.filter(x=>!(S.ocultaSinRegla&&x.txt==='Sin regla (variables de arriba)')).map(x=>'<tr><td class="l">'+esc(x.txt)+'</td><td class="l">'+esc(x.esc)+'</td><td>'+nf(x.n)+'</td><td>'+pc(x.m.error)+'</td><td>'+pc(x.m.muyCorto)+'</td><td>'+pc(x.m.cubre)+'</td><td>'+nf(x.m.meses,2)+'</td></tr>').join('')+'<tr><td colspan="7" class="l d"><label><input type="checkbox" '+(S.ocultaSinRegla?'checked':'')+' onchange="S.ocultaSinRegla=this.checked;try{localStorage.setItem(\'lab_oculta_sinregla\',this.checked?\'1\':\'\')}catch(e){};pintarReglas()"> Ocultar el renglón «Sin regla» (solo es el resumen de las claves que no entran en ninguna regla; no es un escenario ni cambia nada)</label></td></tr>':'';
 }
 // Corre el escenario de cada regla vigente y junta: cada clave toma el resultado del escenario que le toca
 function prepEscenarios(R0){
@@ -936,6 +937,9 @@ async function estadoPub(){
     $('pub-est').innerHTML=data?'<b>Aplicado hoy:</b> cálculo del '+esc(String(data.fecha_calculo||''))+', publicado el '+esc(String(data.creado_en||'').slice(0,10))+' por '+esc(data.creado_por||'')+'.':'<b>Aún no se ha aplicado ningún cálculo.</b>';S.pubOk=true;}
   catch(e){$('pub-est').innerHTML='<b>Falta la tabla lab_publicacion:</b> corre lab_tablas_02.sql en Supabase.';S.pubOk=false;}
 }
+async function pubLeerRetro(){try{const{data}=await sb.from('lab_publicacion').select('parametros').eq('id','vigente').maybeSingle();if(data&&data.parametros&&$('abc-retro'))$('abc-retro').checked=!!data.parametros._abcDesdeRegla;}catch(e){}}
+setTimeout(pubLeerRetro,1500);
+try{S.ocultaSinRegla=localStorage.getItem('lab_oculta_sinregla')==='1';}catch(e){}
 async function publicar(){
   const quien=$('pub-quien').value.trim(),msg=$('pub-msg');if(!quien){toast('Escribe tu nombre.');return;}
   if($('b-rec').disabled||S.cola){toast('Espera a que termine el cálculo (incluye los escenarios por grupo) y luego aplícalo.');return;}
@@ -949,7 +953,7 @@ async function publicar(){
       const n3=x=>x==null||isNaN(x)?null:r1(x);
       return[k.c,r1(k.Dm),r1(k.punto),r1(k.hasta),k.conf,r1(inn),r1(mas),n3(k.seguridad),n3(k.H),n3(k.cob),k.servicio,k.red?n3(k.red.aj):null,k.tipo,n3(k.errRel),n3(k.pAgotar),k.par?n3(k.par.v):null,k.par?n3(k.par.cierre):null,k.par?n3(k.par.antes):null,k.red?n3(k.red.hastaSin):null,k.dual&&k.dual.N?n3(k.dual.N.punto):null,k.dual&&k.dual.N?n3(k.dual.N.hasta):null,k.dual&&k.dual.I?n3(k.dual.I.punto):null,k.dual&&k.dual.I?n3(k.dual.I.hasta):null,k.extra&&k.extra.of?n3(k.extra.of.c):null,k.extra&&k.extra.ap?n3(k.extra.ap.c):null,k.extra&&k.extra.of?n3(k.extra.of.h):null,k.extra&&k.extra.ap?n3(k.extra.ap.h):null,(k.cm||[]).map(z=>[P.ym(S.mes0,z[0]),z[1],z[2]]),k.esc&&k.esc.abc?[k.esc.abc,k.esc.abcHasta||null,k.esc.abcRegla||'',k.esc.abcDesde||null,k.esc.abcCreado||null]:null];});
     msg.textContent='Guardando…';
-    const{error}=await sb.from('lab_publicacion').upsert({id:'vigente',fecha_calculo:S.fecha,parametros:Object.assign({},S.param,S.asig?{_reglas:reglasVigentes().map(r=>({id:r.id,aplica:regTxt(r),escenario:r.escenario,motivo:r.motivo,desde:r.desde,hasta:r.hasta,claves:(S.regCnt||new Map()).get(r.id)||0}))}:{}),resumen:resumenAct(),datos,creado_por:quien,creado_en:new Date().toISOString()},{onConflict:'id'});
+    const{error}=await sb.from('lab_publicacion').upsert({id:'vigente',fecha_calculo:S.fecha,parametros:Object.assign({},S.param,{_abcDesdeRegla:!!($('abc-retro')&&$('abc-retro').checked)},S.asig?{_reglas:reglasVigentes().map(r=>({id:r.id,aplica:regTxt(r),escenario:r.escenario,motivo:r.motivo,desde:r.desde,hasta:r.hasta,claves:(S.regCnt||new Map()).get(r.id)||0}))}:{}),resumen:resumenAct(),datos,creado_por:quien,creado_en:new Date().toISOString()},{onConflict:'id'});
     if(error)throw error;
     await sb.from('lab_bitacora').insert({usuario:quien,accion:'APLICAR_AL_PORTAL_DE_PRUEBAS',detalle:{parametros:S.param,claves:datos.length,fecha:S.fecha}});
     msg.textContent=nf(datos.length)+' claves aplicadas. Abre o recarga el portal de pruebas.';estadoPub();
