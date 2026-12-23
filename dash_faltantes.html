@@ -602,37 +602,45 @@ async function esperarSesion(sb,intentos){
 // (p. ej. AAA → Sagrados): se mueven sus SKUs y sus faltantes de su rotación original a la nueva, por comprador y día.
 async function labReclasificar(d){
   try{
-    if(!window.LABAPL||!d||!Array.isArray(d.rowsRes))return d;
+    if(!window.LABAPL||!d||!d.compClByDay||!d.fechas)return d;
     const sb=window.__SB||(window.__SB=window.supabase.createClient(window.SB_URL,window.SB_KEY));
     const pub=await LABAPL.cargar(sb);if(!pub||!pub.mapa)return d;
     const asg=new Map();pub.mapa.forEach((x,c)=>{const a=x&&x.e&&x.e.abc;if(!a)return;const rot=LABAPL.ROT_ABC[a[0]];if(rot)asg.set(String(c),{abc:a[0],rot:P.ROT_X[rot]||rot,desde:a[3]||null,hasta:a[1]||null});});
     if(!asg.size)return d;
-    const fset=new Set(d.fechas||[]),f0=d.fechas&&d.fechas[0],f1=d.fechas&&d.fechas[d.fechas.length-1];if(!f0)return d;
+    const F=d.fechas,fset=new Set(F),f0=F[0],fN=F[F.length-1];
     const det=[],ks=[...asg.keys()];
-    for(let i=0;i<ks.length;i+=200)for(let o=0;;o+=1000){const{data,error}=await sb.from('detalle_diario').select('fecha,clave,rotacion,estatus,comprador,clasificacion').in('clave',ks.slice(i,i+200)).gte('fecha',f0).lte('fecha',f1).order('fecha').range(o,o+999);
+    for(let i=0;i<ks.length;i+=200)for(let o=0;;o+=1000){const{data,error}=await sb.from('detalle_diario').select('fecha,clave,rotacion,estatus,comprador,clasificacion').in('clave',ks.slice(i,i+200)).gte('fecha',f0).lte('fecha',fN).order('fecha').range(o,o+999);
       if(error)throw error;det.push(...data);if(data.length<1000)break;}
-    const VAL=['SAGRADOS','ALTA ROTACIÓN','MEDIA ROTACIÓN','LENTA ROTACIÓN'],idx=new Map();
-    d.rowsRes.forEach(r=>idx.set(r.fecha+'|'+r.comprador+'|'+r.clasificacion+'|'+r.mov,r));
-    const mover=(f,c,de,a,est)=>{const k1=f+'|'+c+'|'+de+'|'+est,r1=idx.get(k1);if(!r1||!(r1.claves>0))return false;r1.claves--;
-      const k2=f+'|'+c+'|'+a+'|'+est;let r2=idx.get(k2);if(!r2){r2={fecha:f,comprador:c,clasificacion:a,mov:est,claves:0};d.rowsRes.push(r2);idx.set(k2,r2);}r2.claves++;return true;};
-    const A=d.abcCmp,cier=new Set(Object.values((A&&A.cierres)||{}));let n=0;
+    const VAL=['SAGRADOS','ALTA ROTACIÓN','MEDIA ROTACIÓN','LENTA ROTACIÓN'],EXA='ALEJANDRO';
+    const uf=d.uf,mA=d.mA,mesesU=F.filter(f=>f.startsWith(mA)),mAn=d.mAn,fAnt=mAn?F.filter(f=>f.startsWith(mAn)):[],lastAnt=fAnt.length?fAnt[fAnt.length-1]:d.pf;
+    const skD={};  // cambios de SKUs: comprador||rotación||fecha → delta (solo uf y lastAnt)
+    const add=(o,k,v)=>{o[k]=(o[k]||0)+v;};
+    const A=d.abcCmp;let n=0;
     det.forEach(x=>{const f=String(x.fecha).slice(0,10),g=asg.get(String(x.clave));if(!g||!fset.has(f))return;if(g.desde&&f<g.desde||g.hasta&&f>g.hasta)return;
-      const c=String(x.comprador||'').trim().toUpperCase(),de=String(x.rotacion||'').trim().toUpperCase(),est=String(x.estatus||'').trim().toUpperCase();
-      if(!c||c==='PRODUCCION'||EXCL.includes(c)||!VAL.includes(de)||de===g.rot)return;
-      if(!mover(f,c,de,g.rot,est))return;n++;
-      if(A){const ab=String(x.clasificacion||'').trim().toUpperCase()||'(SIN ABC)',k1=c+'||'+de+'||'+ab,k2=c+'||'+g.rot+'||'+ab;
-        const mv=o=>{if(o&&o[k1]>0){o[k1]--;o[k2]=(o[k2]||0)+1;}};if(est==='FALTANTE')mv((A.faltDiarios||{})[f]);if(cier.has(f)||(A.skusCierre&&A.skusCierre[f]))mv((A.skusCierre||{})[f]);
-        if(A.rotList&&!A.rotList.includes(g.rot))A.rotList.push(g.rot);}});
+      const c=String(x.comprador||'').trim().toUpperCase(),de=String(x.rotacion||'').trim().toUpperCase(),est=String(x.estatus||'').trim().toUpperCase(),a=g.rot;
+      if(!c||c==='PRODUCCION'||EXCL.includes(c)||!VAL.includes(de)||de===a||!d.compClByDay[c])return;n++;
+      if(est==='FALTANTE'){const cc=d.compClByDay[c];cc[de]=cc[de]||{};cc[a]=cc[a]||{};cc[de][f]=Math.max(0,(cc[de][f]||0)-1);cc[a][f]=(cc[a][f]||0)+1;
+        if(d.clasByDay){d.clasByDay[de]=d.clasByDay[de]||{};d.clasByDay[a]=d.clasByDay[a]||{};d.clasByDay[de][f]=Math.max(0,(d.clasByDay[de][f]||0)-1);d.clasByDay[a][f]=(d.clasByDay[a][f]||0)+1;}}
+      // SKUs al cierre de cada mes (bono) y de los días que usan las tarjetas
+      const m=f.slice(0,7),mp=d.skuMes&&d.skuMes[m];if(mp&&mp.__cierre===f){[c,'__A__'].forEach(q=>{mp[q+'||'+de]=Math.max(0,(mp[q+'||'+de]||0)-1);mp[q+'||'+a]=(mp[q+'||'+a]||0)+1;});}
+      if(f===uf||f===lastAnt){add(skD,c+'||'+de+'||'+f,-1);add(skD,c+'||'+a+'||'+f,1);}
+      if(A){const ab=String(x.clasificacion||'').trim().toUpperCase()||'(SIN ABC)',k1=c+'||'+de+'||'+ab,k2=c+'||'+a+'||'+ab;
+        const mv=o=>{if(o&&o[k1]>0){o[k1]--;o[k2]=(o[k2]||0)+1;}};if(est==='FALTANTE')mv((A.faltDiarios||{})[f]);mv((A.skusCierre||{})[f]);
+        if(A.rotList&&!A.rotList.includes(a))A.rotList.push(a);}});
     if(!n)return d;
-    // se recalculan los totales del tablero con los renglones ya movidos (misma lógica que la carga del Excel)
-    const raw=d.rowsRes.filter(r=>r.claves>0).map(r=>({'Fecha':r.fecha,'COMPRADOR':r.comprador,'Clasificacion':r.clasificacion,'Clasificacion de mov':r.mov,'Claves':r.claves}));
-    const b=buildData(raw,[],d.filename);
-    ['fechas','compradores','totalByDay','clavesTotal','clasByDay','compByDay','compClByDay','CDATA','AREA','uf','pf','mA','mAn','fU','meses','skuMes','rowsRes','totalHoy','clavesHoy'].forEach(k=>{if(b[k]!==undefined)d[k]=b[k];});
-    // faltantes por clave del tablero (listas): se muestran con la rotación asignada
-    const fix=x=>{const g=asg.get(String(x.clave!=null?x.clave:x[0]));return g;};
-    (d.detR||d.detalleRows||[]).forEach(r=>{const g=fix(r);if(g&&(!g.desde||r.fecha>=g.desde)&&(!g.hasta||r.fecha<=g.hasta)&&VAL.includes(r.clmov)){r.clmov=g.rot;r.clasificacion=g.abc;}});
+    // tarjetas por comprador y del área (misma fórmula que la carga: faltantes al cierre del mes anterior, hoy y pico del mes)
+    const st=(sk,skA,bd)=>{const f1=bd[lastAnt]||0,f2=bd[uf]||0,pk=Math.max(0,...mesesU.map(f=>bd[f]||0));return{skus:sk,f1,f2,pico:pk,pct_f1:skA>0?+(f1/skA*100).toFixed(2):0,pct_f2:sk>0?+(f2/sk*100).toFixed(2):0,pct_pico:sk>0?+(pk/sk*100).toFixed(2):0};};
+    const skA_={};
+    Object.keys(d.CDATA||{}).forEach(c=>CLS.forEach(cl=>{const o=d.CDATA[c][cl];if(!o)return;
+      const skA0=o.pct_f1>0?Math.round(o.f1/o.pct_f1*100):null;   // SKUs del cierre anterior (se deduce del %)
+      const sk=Math.max(0,(o.skus||0)+(skD[c+'||'+cl+'||'+uf]||0)),skA=skA0==null?sk:Math.max(0,skA0+(skD[c+'||'+cl+'||'+lastAnt]||0));
+      skA_[c+'||'+cl]=skA;const ob=o.objetivo;d.CDATA[c][cl]=Object.assign(st(sk,skA,d.compClByDay[c][cl]||{}),ob!==undefined?{objetivo:ob}:{});}));
+    if(d.AREA)CLS.forEach(cl=>{const o=d.AREA[cl];if(!o)return;const bd={};let sk=0,skA=0;
+      Object.keys(d.CDATA).forEach(c=>{if(c===EXA)return;const x=d.CDATA[c][cl];if(!x)return;sk+=x.skus||0;skA+=skA_[c+'||'+cl]||0;Object.entries(d.compClByDay[c][cl]||{}).forEach(([f,v])=>{bd[f]=(bd[f]||0)+v;});});
+      d.AREA[cl]=Object.assign({},o,st(sk,skA,bd));});
+    // listas de faltantes por día: se muestran con la rotación asignada
     Object.keys(d.faltDia||{}).forEach(f=>{(d.faltDia[f]||[]).forEach(a=>{const g=asg.get(String(a[0]));if(g&&(!g.desde||f>=g.desde)&&(!g.hasta||f<=g.hasta)&&VAL.includes(a[4])){a[4]=g.rot;a[6]=g.abc;}});});
-    d.labABC={claves:asg.size,movidos:n};
+    d.labABC={claves:asg.size,movidos:n};console.info('ABC asignada (laboratorio): '+n+' claves-día movidas de rotación ('+asg.size+' claves con regla)');
   }catch(e){console.warn('ABC asignada (laboratorio):',e);}
   return d;
 }
