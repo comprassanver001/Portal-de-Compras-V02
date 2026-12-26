@@ -72,8 +72,8 @@
       const ol=v.otif.filter(l=>mine(l.comprador));
       const g=ol.length?P.otifResumen(ol.map(x=>({...x,g:'G'})),'g')[0]:null;
       const pc=x=>x==null?'—':(Math.round(x*1000)/10)+'%';
-      const itO=P.otifResumen(ol,'proveedor').sort((a,b)=>(a.otif??2)-(b.otif??2)).map(o=>({Proveedor:o.nombre,'Líneas':o.lineas,'On Time':pc(o.on_time),'In Full':pc(o.in_full),OTIF:pc(o.otif)}));
-      push(comp,'OTIF',itO,ol.length,nota+' Líneas de OC cerradas en el mes; On Time contra la fecha compromiso (capturada o fecha OC + tiempo de entrega).',{pct:g&&g.otif!=null?Math.round(g.otif*1000)/10:null,texto:ol.length?'OTIF <b>'+pc(g.otif)+'</b> · On Time '+pc(g.on_time)+' · In Full '+pc(g.in_full)+' · '+ol.length+' líneas cerradas.':'Aún no hay líneas de OC cerradas este mes.'});
+      const itO=P.otifResumen(ol,'proveedor').sort((a,b)=>(a.otif??2)-(b.otif??2)).map(o=>({Proveedor:o.nombre,'Líneas':o.lineas,'A tiempo y completas':o.cumplen,'On Time':pc(o.on_time),'In Full':pc(o.in_full),OTIF:pc(o.otif)}));
+      push(comp,'OTIF',itO,ol.length,nota+' Calificación por línea de pedido: OTIF = líneas a tiempo y completas ÷ líneas con fecha compromiso (cerradas en el mes); On Time contra la fecha compromiso (capturada o fecha OC + tiempo de entrega).',{pct:g&&g.otif!=null?Math.round(g.otif*1000)/10:null,texto:ol.length?'OTIF <b>'+pc(g.otif)+'</b> ('+g.cumplen+' de '+g.con_fecha+' líneas a tiempo y completas) · On Time '+pc(g.on_time)+' · In Full '+pc(g.in_full)+' · '+ol.length+' líneas cerradas.':'Aún no hay líneas de OC cerradas este mes.'});
     });
     return out;
   }

@@ -994,9 +994,7 @@ P.otifLinea=(l,recs,compromisos,lt)=>{
   // Fecha compromiso: la capturada por el comprador; si no hay, la de POR DEFECTO = fecha de la OC + meses de entrega
   // de la clave × 30 días. Dic-2026 (Fernando): la fecha de entrega que trae la OC YA NO se usa; sin compromiso ni tiempo
   // de entrega la línea queda SIN FECHA (cuenta para In Full, no para On Time).
-  let ref=null,base='SIN FECHA';
-  if(compromisos.has(Number(l.folio))){ref=compromisos.get(Number(l.folio));base='COMPROMISO CAPTURADO';}
-  else if(l.fecha_oc&&Number(lt)>0){const d=new Date(l.fecha_oc+'T12:00:00Z');d.setUTCDate(d.getUTCDate()+Math.round(Number(lt)*P.R.DIAS_MES));ref=d.toISOString().slice(0,10);base='COMPROMISO POR DEFECTO';}
+  const{ref,base}=P.otifRef(l,compromisos,lt);
   const tot=rec.reduce((t,r)=>t+Number(r.cantidad),0);const ult=rec[rec.length-1].fecha;
   // Completa: lo recibido cubre lo pedido (si el recibo viene en otra unidad, también se compara × piezas por unidad)
   const ped=Number(l.cantidad_ped),pz=Math.max(1,...rec.map(r=>Number(r.pzas)||1)),full=tot>=ped-1e-9||(pz>1&&tot*pz>=ped-1e-9);
@@ -1004,12 +1002,34 @@ P.otifLinea=(l,recs,compromisos,lt)=>{
   // OTIF_HOL_DIAS días o el OTIF_HOL_PCT del tiempo de entrega de la clave (lo que sea mayor). tarde = días de retraso.
   const tarde=ref?P.difDias(ref,ult):null,hol=P.otifHolgura(lt);
   return{folio:Number(l.folio),clave:Number(l.clave),proveedor:l.proveedor,comprador:l.comprador,mes:ult.slice(0,7),ref,base,
-    on_time:ref?tarde<=hol:null,tarde:tarde!=null&&tarde>0?tarde:0,hol,conHol:ref!=null&&tarde>0&&tarde<=hol,fRec:ult,real,in_full:!l.cancelada&&full,recibido:tot,pedido:ped};
+    on_time:ref?tarde<=hol:null,tarde:tarde!=null&&tarde>0?tarde:0,hol,conHol:ref!=null&&tarde>0&&tarde<=hol,fRec:ult,real,in_full:!l.cancelada&&full,recibido:tot,pedido:ped,
+    estado:(ref?tarde<=hol:null)==null?'SIN FECHA':((ref?tarde<=hol:false)&&!l.cancelada&&full)?'A TIEMPO Y COMPLETA':'NO CUMPLE'};
+};
+// Fecha compromiso de la línea: capturada por el comprador o la de por defecto (fecha OC + meses de entrega × 30 días)
+P.otifRef=(l,compromisos,lt)=>{
+  if(compromisos&&compromisos.has(Number(l.folio)))return{ref:compromisos.get(Number(l.folio)),base:'COMPROMISO CAPTURADO'};
+  if(l.fecha_oc&&Number(lt)>0){const d=new Date(String(l.fecha_oc).slice(0,10)+'T12:00:00Z');d.setUTCDate(d.getUTCDate()+Math.round(Number(lt)*P.R.DIAS_MES));return{ref:d.toISOString().slice(0,10),base:'COMPROMISO POR DEFECTO'};}
+  return{ref:null,base:'SIN FECHA'};
+};
+// Dic-2026 (Fernando): las líneas que el proveedor aún no termina de entregar (OC abierta) quedan como PENDIENTE: se listan
+// pero no cuentan en On Time, In Full ni OTIF hasta que la línea se cierra. vencida = ya pasó la fecha compromiso + holgura.
+P.otifPendiente=(l,recs,compromisos,lt,hoy)=>{
+  if(l.entrega_directa||l.cancelada||l.cerrada_en)return null;
+  const{ref,base}=P.otifRef(l,compromisos,lt),hol=P.otifHolgura(lt),rec=(recs||[]).slice().sort((a,b)=>a.fecha<b.fecha?-1:1);
+  const tot=rec.reduce((t,r)=>t+Number(r.cantidad),0),h=hoy||new Date().toISOString().slice(0,10),atraso=ref?P.difDias(ref,h):null;
+  return{folio:Number(l.folio),clave:Number(l.clave),proveedor:l.proveedor,comprador:l.comprador,mes:(ref||String(l.fecha_oc||'')).slice(0,7),ref,base,pendiente:true,
+    on_time:null,in_full:null,tarde:atraso!=null&&atraso>0?atraso:0,hol,vencida:atraso!=null&&atraso>hol,fRec:rec.length?rec[rec.length-1].fecha:null,real:false,
+    recibido:tot,pedido:Number(l.cantidad_ped),pend:Number(l.cantidad_pend),estado:'PENDIENTE'};
 };
 P.otifResumen=(lineas,clave)=>{
-  // On Time solo sobre líneas con fecha de referencia válida; In Full sobre todas. OTIF = promedio de los dos.
-  const g={};lineas.forEach(x=>{const k=x[clave]||'(sin dato)';const o=g[k]||(g[k]={n:0,nOT:0,ot:0,inf:0,comp:0});o.n++;if(x.on_time!=null){o.nOT++;if(x.on_time)o.ot++;}if(x.in_full)o.inf++;if(x.base==='COMPROMISO CAPTURADO')o.comp++;});
-  return Object.entries(g).map(([k,o])=>{const ot=o.nOT?o.ot/o.nOT:null,inf=o.inf/o.n;return{nombre:k,lineas:o.n,con_fecha:o.nOT,on_time:ot,in_full:inf,otif:ot==null?null:(ot+inf)/2,con_compromiso:o.comp/o.n};}).sort((a,b)=>b.lineas-a.lineas);
+  // Dic-2026 (Fernando): calificación por LÍNEA de pedido, no por OC. On Time = líneas a tiempo / líneas con fecha compromiso;
+  // In Full = líneas completas / líneas cerradas; OTIF = líneas a tiempo Y completas / líneas con fecha compromiso
+  // (antes era el promedio de On Time e In Full). Las líneas pendientes (sin terminar de entregar) se cuentan aparte y no califican.
+  const g={};lineas.forEach(x=>{const k=x[clave]||'(sin dato)';const o=g[k]||(g[k]={n:0,nOT:0,ot:0,inf:0,ok:0,comp:0,pend:0,venc:0});
+    if(x.pendiente){o.pend++;if(x.vencida)o.venc++;return;}
+    o.n++;if(x.on_time!=null){o.nOT++;if(x.on_time)o.ot++;if(x.on_time&&x.in_full)o.ok++;}if(x.in_full)o.inf++;if(x.base==='COMPROMISO CAPTURADO')o.comp++;});
+  return Object.entries(g).map(([k,o])=>({nombre:k,lineas:o.n,con_fecha:o.nOT,on_time:o.nOT?o.ot/o.nOT:null,in_full:o.n?o.inf/o.n:null,otif:o.nOT?o.ok/o.nOT:null,cumplen:o.ok,
+    con_compromiso:o.n?o.comp/o.n:null,pendientes:o.pend,vencidas:o.venc})).sort((a,b)=>b.lineas-a.lineas);
 };
 // Temporada: variación fuerte entre antecedente y pronóstico (pronóstico = mismos meses del año pasado que vienen).
 // SUBE: el pronóstico es 50% (ajustable en pantalla) o más arriba del antecedente (y al menos 1 unidad/mes más) · BAJA: el mismo % o más abajo · ESTABLE: el resto.

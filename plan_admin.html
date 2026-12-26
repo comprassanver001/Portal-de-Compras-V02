@@ -7,7 +7,7 @@
 <title>Planeación · Carga de datos</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
-<script src="plan_logica.js?v=20261222b" charset="utf-8"></script>
+<script src="plan_logica.js?v=20261226a" charset="utf-8"></script>
 <style>
 :root{--navy:#1e3a5f;--navy2:#1c4587;--bg:#f5f6fa;--sf:#fff;--brd:#e2e6ed;--tx:#1a2035;--tx2:#6b7a99;--ok:#2e7d32;--okbg:#e6f2e8;--warn:#b8860b;--warnbg:#fdf3d8;--err:#c0392b;--errbg:#fdeaea}
 *{box-sizing:border-box;margin:0;padding:0}
@@ -1387,7 +1387,7 @@ function pintarCalc(r,nuevas,ocx){
       +'<div class="scroll" style="max-height:260px"><table><tr><th>Comprador</th><th>Evaluadas</th><th>✅ Cumple (bajo/anticipada)</th><th>⚠️ Con riesgo (medio)</th><th>❌ No cumple (alto/faltante/sin OC)</th><th>Target</th><th>Meta</th><th>En plazo</th></tr>'+ocx.tRows.map(t=>'<tr><td>'+t.nombre+'</td><td>'+t.evaluadas+'</td><td>'+t.cumplen+'</td><td>'+t.riesgo+'</td><td>'+t.noCumple+'</td><td><b style="color:'+(t.target==null?'inherit':t.target*100>=t.meta?'#1f6f3a':'#b42318')+'">'+pct(t.target)+'</b></td><td>'+t.meta+'%</td><td>'+t.pendientes+'</td></tr>').join('')+'</table></div>'
       +'<h3 style="margin:16px 0 4px;font-size:14px;color:var(--navy)">🚚 OTIF de proveedor del mes '+(ocx.oGen?'· '+pct(ocx.oGen.otif)+' ('+fmt(ocx.oGen.lineas)+' líneas · '+pct(ocx.oGen.con_compromiso)+' con fecha compromiso)':'· aún sin líneas cerradas')+'</h3>'
       +(ocx.oProv.length?'<div class="scroll" style="max-height:260px"><table><tr><th>Proveedor</th><th>Líneas</th><th>Con fecha válida</th><th>On Time</th><th>In Full</th><th>OTIF</th><th>Con compromiso</th></tr>'+ocx.oProv.slice(0,30).map(o=>'<tr><td>'+o.nombre+'</td><td>'+o.lineas+'</td><td>'+o.con_fecha+'</td><td>'+pct(o.on_time)+'</td><td>'+pct(o.in_full)+'</td><td>'+pct(o.otif)+'</td><td>'+pct(o.con_compromiso)+'</td></tr>').join('')+'</table></div>':'')
-      +'<p class="d" style="font-size:11.5px;margin-top:6px">Target: cumple si la OC se colocó entre '+P.R.T_ANTES+' días antes (o el 10% del tiempo de entrega, si es mayor) y '+P.R.T_DESPUES+' días después de la alarma. OTIF = promedio de On Time e In Full. On Time se mide contra la fecha compromiso: la que capturó el comprador o, si no hay, la de por defecto = fecha de la OC + meses de entrega de la clave.</p>':'');
+      +'<p class="d" style="font-size:11.5px;margin-top:6px">Target: cumple si la OC se colocó entre '+P.R.T_ANTES+' días antes (o el 10% del tiempo de entrega, si es mayor) y '+P.R.T_DESPUES+' días después de la alarma. OTIF por línea de pedido = líneas a tiempo y completas ÷ líneas con fecha compromiso (las líneas sin terminar de entregar quedan pendientes y no califican). On Time se mide contra la fecha compromiso: la que capturó el comprador o, si no hay, la de por defecto = fecha de la OC + meses de entrega de la clave.</p>':'');
 }
 async function descargarCalc(){
   if(!ULTIMO_CALC)return;
