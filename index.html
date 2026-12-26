@@ -2196,19 +2196,37 @@ async function descargarComentarios(){
 
 // ── Asignación de comprador a OCs ──
 let ASG={pend:null,mapa:{},comps:[],orden:null,dir:1};
+// OCs con Back Order pendiente desde lo guardado en la última carga del día (datasets 'backorders' → respaldos/…json.gz)
+async function ocsPendGuardadas(mapaManual,compsSet){
+  const{data:meta,error:e1}=await sb.from('datasets').select('payload').eq('clave','backorders').maybeSingle();
+  if(e1)throw e1;if(!meta||!meta.payload||!meta.payload.ruta)throw new Error('aún no hay órdenes de compra guardadas');
+  const ruta=meta.payload.ruta;const{data:blob,error:e2}=await sb.storage.from('respaldos').download(ruta);if(e2)throw e2;
+  const txt=ruta.endsWith('.gz')?await new Response(blob.stream().pipeThrough(new DecompressionStream('gzip'))).text():await blob.text();
+  const js=JSON.parse(txt);if(!js.orders)throw new Error('el archivo guardado no trae órdenes');
+  const vistos=new Set();
+  return js.orders.map(r=>{const res=resolverComprador(r,compsSet,mapaManual);
+    return{folio:String(r['Folio']||'').trim(),fecha:pDX(String(r['Fecha']||'').split(/[\sT]/)[0]),proveedor:String(r['Proveedor']||'').trim(),
+      backorder:String(r['Back Order']||'').trim().toUpperCase(),importe:typeof r['Importe']==='number'?r['Importe']:(parseFloat(String(r['Importe']||'').replace(/[$,\s]/g,''))||''),
+      cancelada:esCancelada(r),capturista:String(r['Comprador Capturo']||'').trim(),comprador:res.comp,origenComp:res.origen};})
+    .filter(r=>r.folio&&r.fecha&&!r.cancelada&&r.backorder==='PENDIENTE'&&!vistos.has(r.folio)&&vistos.add(r.folio));
+}
 async function cargarAsignacion(){
   const box=document.getElementById('asg-tabla');
   box.innerHTML='<p style="color:#64748b;font-size:13px">Cargando…</p>';
-  if(!window.__OCS_PEND||!window.__OCS_PEND.length){
-    box.innerHTML='<p style="color:#b8860b;font-size:13px">Primero sube el Excel maestro en esta misma sesión: el listado de OCs pendientes se genera durante la carga.</p>';
-    return;
-  }
   const[a,u]=await Promise.all([
     tgPaginar(()=>sb.from('oc_compradores').select('folio,comprador,origen').order('folio')).then(d=>({data:d}),e=>({error:e})),
     sb.from('usuarios').select('nombre').eq('tipo','comprador').order('nombre')
   ]);
   if(a.error){box.innerHTML='<p style="color:#c0392b">'+a.error.message+'</p>';return;}
   ASG.mapa={};(a.data||[]).forEach(x=>{ASG.mapa[String(x.folio).trim()]={comp:x.comprador,origen:x.origen};});
+  // Sin carga del día en esta sesión: arma la lista con las OCs guardadas (las mismas de Estatus Back Orders)
+  if(!window.__OCS_PEND||!window.__OCS_PEND.length){
+    try{box.innerHTML='<p style="color:#64748b;font-size:13px">Leyendo las órdenes de compra guardadas…</p>';
+      const mm={};(a.data||[]).forEach(x=>{mm[String(x.folio).trim()]=x.comprador;});
+      window.__OCS_PEND=await ocsPendGuardadas(mm,(u.data||[]).map(x=>normNom(x.nombre)).filter(x=>x&&!ASG_ESPECIALES.includes(x)));
+    }catch(e){box.innerHTML='<p style="color:#c0392b;font-size:13px">No pude leer las órdenes guardadas: '+String(e.message||e).replace(/</g,'&lt;')+'</p>';return;}
+    if(!window.__OCS_PEND.length){box.innerHTML='<p style="color:#4a7c59;font-size:13px">No hay órdenes con Back Order pendiente en la última carga.</p>';return;}
+  }
   ASG.comps=ASG_ESPECIALES.concat((u.data||[]).map(x=>x.nombre).filter(x=>!ASG_ESPECIALES.includes(normNom(x))));
   ASG.pend=window.__OCS_PEND.slice().sort((x,y)=>x.fecha.localeCompare(y.fecha));
   document.getElementById('asg-masivo').innerHTML='<option value="">— elige comprador —</option>'+ASG.comps.map(x=>`<option>${x}</option>`).join('');
@@ -2297,7 +2315,7 @@ async function guardarAsignacion(folio,comp,el){
     if(error){msg.style.color='#c0392b';msg.textContent='No se pudo guardar: '+error.message+(error.message.includes('row-level')?' — ¿ejecutaste el SQL 03_sql_asignacion_oc.sql?':'');return;}
     ASG.mapa[folio]={comp:comp,origen:'manual'};
     if(el)el.style.borderColor='#4a7c59';
-    msg.style.color='#4a7c59';msg.textContent='✓ Folio '+folio+' asignado a '+comp+'. Se aplicará en la próxima carga del Excel.';
+    msg.style.color='#4a7c59';msg.textContent='✓ Folio '+folio+' asignado a '+comp+'. Ya se ve en Estatus Back Orders; las alarmas se actualizan en la próxima carga del día.';
   }
   // vuelve a pintar: con «Solo sin asignar» el folio asignado sale de la lista (se conserva el scroll)
   const cont=document.getElementById('asg-tabla'),sc=cont&&cont.querySelector('.mtx')&&cont.scrollTop;renderAsignacion();if(cont&&sc)cont.scrollTop=sc;
