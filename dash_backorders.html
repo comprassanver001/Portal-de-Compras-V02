@@ -595,6 +595,8 @@ function normalizeOrders(estadoMap){
       || String(o['Estado OC']||'').trim().toUpperCase()
       || 'RECIBIDO';
   });
+  // Marcadas en Admin como NO VALIDA: no se muestran (COMPRAS CORPORATIVAS sí, como su propio comprador)
+  allOrders=allOrders.filter(o=>o._comp!=='NO VALIDA');
 }
 
 // ── PROCESS XLSX WORKBOOK ─────────────────────────────────────────────────

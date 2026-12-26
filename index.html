@@ -331,6 +331,7 @@
               <option value="sin">Solo sin asignar</option>
               <option value="capturista">Revisar inferidas por capturista</option>
               <option value="manual">Solo asignadas a mano</option>
+              <option value="especiales">Compras corporativas / No válidas</option>
               <option value="todas">Todas las pendientes</option>
             </select>
             <input id="asg-buscar" oninput="renderAsignacion()" placeholder="Buscar folio o proveedor…" style="padding:7px 10px;border:1.5px solid #d7dce6;border-radius:8px;font-size:13px;flex:1;min-width:180px">
@@ -1398,6 +1399,7 @@ function nombreValido(s){
   const t=normNom(s);
   return t&&t!=='NAN'&&t!=='NULL'&&t!=='UNDEFINED'&&t!=='-'&&t!=='N/A'&&t!=='#N/A'&&t!=='0'?t:'';
 }
+const ASG_ESPECIALES=['COMPRAS CORPORATIVAS','NO VALIDA'];   // opciones del panel de asignación que no son compradores
 function resolverComprador(r,compsSet,mapaManual){
   const folio=String(r['Folio']||'').trim();
   // 1) La corrección manual del Admin SIEMPRE gana
@@ -1439,14 +1441,16 @@ function computarAlarmas(payload,rowsOC,rowsAsig,rowsOtif,mapaManual){
 
   // OC preprocesadas
   const compsSet=[...new Set(hoyRows.map(r=>normNom(r.comprador)))].filter(x=>x);
-  const ocs=rowsOC.map(r=>{const res=resolverComprador(r,compsSet,mapaManual);
+  const ocsTodas=rowsOC.map(r=>{const res=resolverComprador(r,compsSet,mapaManual);
     return{folio:String(r['Folio']||'').trim(),fecha:pDX(r['Fecha']),proveedor:String(r['Proveedor']||'').trim(),
     estatus:String(r['Estatus']||'').trim().toUpperCase(),estadoOC:String(r['Estado OC']||'').trim().toUpperCase(),
     backorder:String(r['Back Order']||'').trim().toUpperCase(),importe:r['Importe'],cancelada:esCancelada(r),
     capturista:String(r['Comprador Capturo']||'').trim(),
     comprador:res.comp,origenComp:res.origen};})
     .filter(r=>r.folio&&r.fecha&&!r.cancelada);   // descarta cualquier marca de cancelación
-  window.__OCS_PEND=ocs.filter(r=>r.backorder==='PENDIENTE');   // para el panel de asignación
+  window.__OCS_PEND=ocsTodas.filter(r=>r.backorder==='PENDIENTE');   // para el panel de asignación (incluye corporativas y no válidas)
+  // Asignadas en Admin como COMPRAS CORPORATIVAS o NO VALIDA: no cuentan en las alarmas de ningún comprador
+  const ocs=ocsTodas.filter(r=>!ASG_ESPECIALES.includes(r.comprador));
   function lim3m(f){const d=new Date(uf);d.setMonth(d.getMonth()-3);return f<d.toISOString().slice(0,10);}
   function lim1s(f){const d=new Date(uf);d.setDate(d.getDate()-7);return f<d.toISOString().slice(0,10);}
 
@@ -2205,7 +2209,7 @@ async function cargarAsignacion(){
   ]);
   if(a.error){box.innerHTML='<p style="color:#c0392b">'+a.error.message+'</p>';return;}
   ASG.mapa={};(a.data||[]).forEach(x=>{ASG.mapa[String(x.folio).trim()]={comp:x.comprador,origen:x.origen};});
-  ASG.comps=(u.data||[]).map(x=>x.nombre);
+  ASG.comps=ASG_ESPECIALES.concat((u.data||[]).map(x=>x.nombre).filter(x=>!ASG_ESPECIALES.includes(normNom(x))));
   ASG.pend=window.__OCS_PEND.slice().sort((x,y)=>x.fecha.localeCompare(y.fecha));
   document.getElementById('asg-masivo').innerHTML='<option value="">— elige comprador —</option>'+ASG.comps.map(x=>`<option>${x}</option>`).join('');
   renderAsignacion();
@@ -2219,6 +2223,7 @@ function asgVisibles(){
     if(filtro==='sin'&&asignado)return false;
     if(filtro==='capturista'&&!(r.origenComp==='capturista'&&!guardado))return false;
     if(filtro==='manual'&&!guardado)return false;
+    if(filtro==='especiales'&&!(guardado&&ASG_ESPECIALES.includes(normNom(guardado.comp))))return false;
     if(q&&!(r.folio.toUpperCase().includes(q)||String(r.proveedor).toUpperCase().includes(q)
       ||String(r.capturista||'').toUpperCase().includes(q)))return false;
     return true;
