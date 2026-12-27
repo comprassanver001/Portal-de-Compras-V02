@@ -247,7 +247,8 @@ async function cargar(){
     const [lin,cmp]=await Promise.all([
       todo(()=>sb.from('plan_oc_lineas').select('folio,clave,fecha_oc,proveedor,comprador,cantidad_ped,cantidad_pend,fecha_entrega,entrega_directa,destino').is('cerrada_en',null).order('folio').order('clave')),
       todo(()=>sb.from('plan_oc_compromiso').select('*').order('folio'))]);
-    OCS=agruparOC(lin,new Map(cmp.map(c=>[Number(c.folio),c])),ltMap);
+    OCS=agruparOC(lin.filter(l=>!/OTROS INGRESOS|MASYFERR|MAS Y FERR/i.test(String(l.proveedor||''))),   // no son proveedores (traspasos MF y otros ingresos)
+      new Map(cmp.map(c=>[Number(c.folio),c])),ltMap);
     const fc=document.getElementById('f-comp');const sel=fc.value;
     const cs=[...new Set(OCS.map(o=>o.comprador).filter(Boolean))].sort();
     fc.innerHTML='<option value="">Todos los compradores</option>'+cs.map(c=>'<option>'+esc(c)+'</option>').join('');fc.value=cs.includes(sel)?sel:'';

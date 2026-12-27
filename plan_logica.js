@@ -985,7 +985,8 @@ P.R.OTIF_HOL_DIAS=3;P.R.OTIF_HOL_PCT=0.10;
 P.otifHolgura=lt=>Math.max(P.R.OTIF_HOL_DIAS,Math.round((Number(lt)||0)*P.R.DIAS_MES*P.R.OTIF_HOL_PCT));
 // OTIF por línea cerrada. compromisos: Map folio → fecha
 P.otifLinea=(l,recs,compromisos,lt)=>{
-  if(l.entrega_directa)return null;                                 // entrega directa a sucursal: no es OTIF del CEDI
+  if(l.entrega_directa)return null;
+  if(l.proveedor&&!P.provAnaliza(l.proveedor))return null;          // MASYFERR / OTROS INGRESOS: no son proveedores                                 // entrega directa a sucursal: no es OTIF del CEDI
   if(l.cancelada&&!(recs&&recs.length))return null;              // cancelada sin recibir: no cuenta
   const real=!!(recs&&recs.length&&recs.every(r=>r.real));
   // ya traía recepciones antes de la primera foto: sin las entradas reales no se sabe cuándo llegó lo anterior
@@ -1015,6 +1016,7 @@ P.otifRef=(l,compromisos,lt)=>{
 // pero no cuentan en On Time, In Full ni OTIF hasta que la línea se cierra. vencida = ya pasó la fecha compromiso + holgura.
 P.otifPendiente=(l,recs,compromisos,lt,hoy)=>{
   if(l.entrega_directa||l.cancelada||l.cerrada_en)return null;
+  if(l.proveedor&&!P.provAnaliza(l.proveedor))return null;
   const{ref,base}=P.otifRef(l,compromisos,lt),hol=P.otifHolgura(lt),rec=(recs||[]).slice().sort((a,b)=>a.fecha<b.fecha?-1:1);
   const tot=rec.reduce((t,r)=>t+Number(r.cantidad),0),h=hoy||new Date().toISOString().slice(0,10),atraso=ref?P.difDias(ref,h):null;
   return{folio:Number(l.folio),clave:Number(l.clave),proveedor:l.proveedor,comprador:l.comprador,mes:(ref||String(l.fecha_oc||'')).slice(0,7),ref,base,pendiente:true,
@@ -1232,7 +1234,9 @@ P.R.CAL_SEMANAL=150000;P.R.CAL_QUINCENAL=40000;P.R.CAL_HORIZ=90;
 P.provKey=s=>{let t=P.norm(s).replace(/[.,;()]/g,' ').replace(/\s+/g,' ').trim().split(' ');
   const SUF=new Set(['S','A','SA','DE','C','V','CV','SAPI','SAB','RL','R','L','SC','SPR','P','I','B','SRL']);
   while(t.length>1&&SUF.has(t[t.length-1]))t.pop();return t.join(' ');};
-P.provValido=s=>!!s&&!/OTROS INGRESOS|AJUSTE|TRASPASO|INVENTARIO INICIAL/.test(P.norm(s));
+P.provValido=s=>!!s&&!/OTROS INGRESOS|AJUSTE|TRASPASO|INVENTARIO INICIAL|MASYFERR|MAS Y FERR/.test(P.norm(s));
+// 26-dic-2026 (Fernando): MASYFERR (traspasos internos) y OTROS INGRESOS no se analizan como proveedores en ninguna parte del portal (OTIF, Compromiso OCs, Back Orders, proveedor de la clave)
+P.provAnaliza=s=>P.provValido(s);
 // Última OC por clave (proveedores válidos): Map clave → {p, f, n (proveedores distintos)}
 P.ultimaOC=lineas=>{const m=new Map();(lineas||[]).forEach(l=>{if(!P.provValido(l.proveedor))return;const k=Number(l.clave),f=String(l.fecha_oc||'').slice(0,10);
   const x=m.get(k)||{p:null,f:'',ps:new Set()};x.ps.add(P.provKey(l.proveedor));if(f>=x.f){x.f=f;x.p=String(l.proveedor).trim();}m.set(k,x);});
