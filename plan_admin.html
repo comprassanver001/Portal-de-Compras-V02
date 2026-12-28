@@ -551,7 +551,7 @@ async function contexto(log){
   // Tiendas: número base y faltante por tienda (vista lab_red_resumen, en unidad básica de venta) · unidades de venta y claves LS (RP03-08)
   // → existencias MF, número base y faltante se pasan a unidad mínima (P.unidadesMFctx). Regla de venta real según Variables.
   try{const rr=await todo(()=>sb.from('lab_red_resumen').select('clave,base,falta,tiendas,u').order('clave'));ctx.red=new Map(rr.map(r=>[Number(r.clave),{base:Number(r.base)||0,falta:Number(r.falta)||0,tiendas:r.tiendas,u:r.u}]));}
-  catch(e){ctx.red=new Map();log.msg('ℹ️ Sin resumen de tiendas (número base y faltante por tienda): corre plan_tablas_venta_real.sql. Mientras, no se suma el faltante de tiendas.','w');}
+  catch(e){ctx.red=new Map();const m=String(e.message||e);log.msg('ℹ️ Sin resumen de tiendas (número base y faltante por tienda): '+(/does not exist|not find|42P01|schema cache/i.test(m)?'corre plan_tablas_venta_real.sql.':'no se pudo leer ('+m+'); corre la versión nueva de plan_tablas_venta_real.sql.')+' Mientras, no se suma el faltante de tiendas.','w');}
   try{const{data}=await sb.from('plan_config').select('valor').eq('id','unidades_bv').maybeSingle();const v=data&&data.valor;
     if(v){ctx.uBV=new Map(Object.entries(v.c||{}).map(([k,x])=>[Number(k),x]));ctx.ls=new Set((v.ls||[]).map(Number));}}catch(e){}
   try{const n=P.unidadesMFctx(ctx);if(ctx.uBV)log.msg('🔁 Existencias MF y número base a unidad mínima: '+fmt(n)+' claves con unidad de venta de varias piezas.');}catch(e){log.msg('⚠️ Unidades MF: '+(e.message||e),'w');}

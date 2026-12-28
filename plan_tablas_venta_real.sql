@@ -8,31 +8,20 @@
 -- existencia de Mas Ferre (u = unidad básica de venta; el portal lo pasa a unidad mínima con el RP03-08).
 -- Lee lab_red (venta y número base por tienda, de la plantilla de ventas) y lab_red_inv (existencias por tienda).
 -- ═══════════════════════════════════════════════════════════════════
+-- v2 (28-dic-2026): más rápida (la primera tardaba ~12 s por bloque y el portal no alcanzaba a leerla).
+-- La existencia de cada tienda se busca directo por nombre (VALLES = CD. VALLES).
 create or replace view lab_red_resumen as
-with b as (
-  select r.clave,
-         upper(trim(regexp_replace(k, '^(CD\.|CIUDAD)\s*', '', 'i'))) as tienda,
-         (x->>1)::numeric as base
-  from lab_red r
-  cross join lateral jsonb_each(r.datos->'t') as e(k, x)
-  where jsonb_typeof(x->1) = 'number' and (x->>1)::numeric > 0
-),
-i as (
-  select v.clave,
-         upper(trim(regexp_replace(k, '^(CD\.|CIUDAD)\s*', '', 'i'))) as tienda,
-         coalesce((x->>0)::numeric, 0) + coalesce((x->>1)::numeric, 0) as inv,
-         v.datos->>'u' as u
-  from lab_red_inv v
-  cross join lateral jsonb_each(v.datos->'t') as e(k, x)
-)
-select b.clave,
-       sum(b.base) as base,
+select r.clave,
+       sum((e.x->>1)::numeric) as base,
        count(*) as tiendas,
-       sum(greatest(0, b.base - coalesce(i.inv, 0))) as falta,
-       max(i.u) as u
-from b
-left join i on i.clave = b.clave and i.tienda = b.tienda
-group by b.clave;
+       sum(greatest(0, (e.x->>1)::numeric - (coalesce((z.y->>0)::numeric, 0) + coalesce((z.y->>1)::numeric, 0)))) as falta,
+       max(v.datos->>'u') as u
+from lab_red r
+cross join lateral jsonb_each(r.datos->'t') as e(k, x)
+left join lab_red_inv v on v.clave = r.clave
+cross join lateral (select coalesce(v.datos->'t'->e.k, v.datos->'t'->('CD. ' || e.k)) as y) z
+where jsonb_typeof(e.x->1) = 'number' and (e.x->>1)::numeric > 0
+group by r.clave;
 
 grant select on lab_red_resumen to anon, authenticated;
 
