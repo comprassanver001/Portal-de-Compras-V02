@@ -2072,7 +2072,7 @@ function msMount(id,on){
   el.querySelector('.msb').onclick=e=>{e.stopPropagation();const ab=el.classList.contains('open');document.querySelectorAll('.ms.open').forEach(x=>x.classList.remove('open'));if(!ab){const pp=el.querySelector('.msp'),rc=el.getBoundingClientRect();pp.style.left=rc.left+270>window.innerWidth-8?'auto':'0';pp.style.right=rc.left+270>window.innerWidth-8?'0':'auto';el.classList.add('open');const q=el.querySelector('.msq');q.value=MSX[id].q='';msList(id);if(MSX[id].opts.length>8)q.focus();}};
   el.querySelector('.msp').onclick=e=>e.stopPropagation();
   el.querySelector('.msq').oninput=e=>{MSX[id].q=e.target.value;msList(id);};
-  el.querySelector('.msa').onclick=e=>{const a=e.target.dataset.a;if(!a)return;const m=MSX[id];if(a==='none')m.sel.clear();else msVis(id).forEach(o=>m.sel.add(o.v));msBtn(id);m.on();};
+  el.querySelector('.msa').onclick=e=>{const a=e.target.dataset.a;if(!a)return;const m=MSX[id];if(a==='none')m.sel.clear();else msVis(id).forEach(o=>m.sel.add(o.v));msBtn(id);Promise.resolve(m.on()).catch(()=>{});msList(id);};
   el.querySelector('.msl').onchange=e=>{const cb=e.target,m=MSX[id];cb.checked?m.sel.add(cb.value):m.sel.delete(cb.value);msBtn(id);m.on();};
   msBtn(id);
 }
