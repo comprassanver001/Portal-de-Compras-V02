@@ -7,7 +7,7 @@
 <title>Planeación · Carga de datos</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
-<script src="plan_logica.js?v=20261226b" charset="utf-8"></script>
+<script src="plan_logica.js?v=20261228a" charset="utf-8"></script>
 <style>
 :root{--navy:#1e3a5f;--navy2:#1c4587;--bg:#f5f6fa;--sf:#fff;--brd:#e2e6ed;--tx:#1a2035;--tx2:#6b7a99;--ok:#2e7d32;--okbg:#e6f2e8;--warn:#b8860b;--warnbg:#fdf3d8;--err:#c0392b;--errbg:#fdeaea}
 *{box-sizing:border-box;margin:0;padding:0}
@@ -548,6 +548,14 @@ async function contexto(log){
   // Número base de Mas Ferre
   try{const mb=await todo(()=>sb.from('plan_mf_base').select('clave,base').order('clave'));ctx.mfBase=new Map(mb.map(r=>[Number(r.clave),Number(r.base)]));if(mb.length)log.msg('🏬 Número base MF: '+fmt(mb.length)+' claves.');}
   catch(e){ctx.mfBase=new Map();}
+  // Tiendas: número base y faltante por tienda (vista lab_red_resumen, en unidad básica de venta) · unidades de venta y claves LS (RP03-08)
+  // → existencias MF, número base y faltante se pasan a unidad mínima (P.unidadesMFctx). Regla de venta real según Variables.
+  try{const rr=await todo(()=>sb.from('lab_red_resumen').select('clave,base,falta,tiendas,u').order('clave'));ctx.red=new Map(rr.map(r=>[Number(r.clave),{base:Number(r.base)||0,falta:Number(r.falta)||0,tiendas:r.tiendas,u:r.u}]));}
+  catch(e){ctx.red=new Map();log.msg('ℹ️ Sin resumen de tiendas (número base y faltante por tienda): corre plan_tablas_venta_real.sql. Mientras, no se suma el faltante de tiendas.','w');}
+  try{const{data}=await sb.from('plan_config').select('valor').eq('id','unidades_bv').maybeSingle();const v=data&&data.valor;
+    if(v){ctx.uBV=new Map(Object.entries(v.c||{}).map(([k,x])=>[Number(k),x]));ctx.ls=new Set((v.ls||[]).map(Number));}}catch(e){}
+  try{const n=P.unidadesMFctx(ctx);if(ctx.uBV)log.msg('🔁 Existencias MF y número base a unidad mínima: '+fmt(n)+' claves con unidad de venta de varias piezas.');}catch(e){log.msg('⚠️ Unidades MF: '+(e.message||e),'w');}
+  try{const{data}=await sb.from('lab_carga_config').select('valor').eq('id','cargas').maybeSingle();ctx.ventaReal=!!(data&&data.valor&&data.valor.ventaReal);}catch(e){ctx.ventaReal=false;}
   // Claves sustituidas: la vigente suma la venta de sus claves originales
   try{let su;try{su=await todo(()=>sb.from('plan_sustituciones').select('clave_vigente,clave_original,factor,conv,estatus').order('clave_vigente').order('clave_original'));}
     catch(e){try{su=await todo(()=>sb.from('plan_sustituciones').select('clave_vigente,clave_original,factor,conv').order('clave_vigente').order('clave_original'));}
@@ -1455,8 +1463,8 @@ async function resumen(){
   }catch(e){cont.innerHTML='<p class="note">❌ '+e.message+'</p>';}
 }
 </script>
-<script src="carga_dia.js?v=20261222d" charset="utf-8"></script>
-<script src="carga_dia_ui.js?v=20261222c" charset="utf-8"></script>
+<script src="carga_dia.js?v=20261228a" charset="utf-8"></script>
+<script src="carga_dia_ui.js?v=20261228a" charset="utf-8"></script>
 <script>
 (function(){var d=document.getElementById('cd-drop');if(!d)return;
   ['dragenter','dragover'].forEach(function(e){d.addEventListener(e,function(ev){ev.preventDefault();d.classList.add('sobre');});});
