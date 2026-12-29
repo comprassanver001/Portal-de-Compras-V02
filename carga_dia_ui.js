@@ -314,6 +314,17 @@
     ['SANVER','MAYOREO','MF'].forEach(function(e){sb.from('lab_venta_diaria').select('fecha').eq('empresa',e).order('fecha',{ascending:false}).limit(1).then(function(r){if(r.data&&r.data[0]){CD.vtaUlt[e]=String(r.data[0].fecha).slice(0,10);pintarDiarias();}});});
     pintarHistorial();
   };
+  // Borra los cortes de acumulado anteriores a los últimos n de la empresa. Supabase entrega máximo 1,000 filas por consulta y un corte
+  // trae hasta 10 mil, así que las fechas se recorren una por una (la siguiente menor a la anterior) y se borra un corte a la vez.
+  async function limpiarCortes(e,n){
+    var ant=async function(c){var q=sb.from('lab_venta_acum').select('corte').eq('empresa',e);if(c)q=q.lt('corte',c);
+      var r=await q.order('corte',{ascending:false}).limit(1);if(r.error)throw r.error;return r.data&&r.data[0]?String(r.data[0].corte).slice(0,10):null;};
+    // El 16-dic-2026 se cargó SANVER como Mayoreo: sus cortes no se tocan hasta corregir la venta diaria (limpieza_supabase_v2.sql, bloque 2A, quita ese corte)
+    if(e==='MAYOREO'){var m=await sb.from('lab_venta_acum').select('corte').eq('empresa',e).eq('corte','2026-12-16').limit(1);if(m.error)throw m.error;if(m.data&&m.data.length)throw new Error('falta correr el bloque 2A de la limpieza');}
+    var c=null,i;for(i=0;i<n;i++){c=await ant(c);if(!c)return 0;}
+    var b=0,x;while(b<60&&(x=await ant(c))){var d=await sb.from('lab_venta_acum').delete().eq('empresa',e).eq('corte',x);if(d.error)throw d.error;b++;c=x;}
+    return b;
+  }
   // ── Ventas acumuladas del mes: guarda el acumulado, saca la venta del día por diferencia y actualiza el mes en curso del cálculo ──
   async function ventasDelDia(ctx,log){
     var out={},emps=Object.keys(CD.vta);if(!emps.length)return out;
@@ -344,8 +355,8 @@
           var g=new Map();v.d.suc.forEach(function(x){var k=x.sucursal+'|'+x.clave,y=g.get(k);if(y)y.acumulado+=x.acumulado;else g.set(k,{sucursal:x.sucursal,clave:x.clave,unidad:x.unidad||null,acumulado:x.acumulado,corte:v.corte});});
           await enLotes('lab_venta_mf_suc',[...g.values()],log);}
         // se guardan solo los 3 últimos cortes de acumulado (la historia queda en la venta diaria)
-        var cs=await sb.from('lab_venta_acum').select('corte').eq('empresa',e).order('corte',{ascending:false}).limit(5000);
-        var u=[...new Set((cs.data||[]).map(function(x){return String(x.corte).slice(0,10);}))].sort().reverse();if(u.length>3)await sb.from('lab_venta_acum').delete().eq('empresa',e).lt('corte',u[2]);
+        try{var nb=await limpiarCortes(e,3);if(nb)log.msg('   🧹 Ventas '+e+': '+nb+' corte(s) viejos de acumulado borrados (se conservan los 3 últimos).');}
+        catch(eb){log.msg('⚠️ Ventas '+e+': sí se guardaron, pero no se borraron los cortes viejos ('+String(eb.message||eb)+'). Se reintenta en la próxima carga.','w');}
         CD.vtaUlt[e]=v.corte;o.guardado=true;
       }catch(err){o.guardado=false;var em=String(err.message||err);if(/^el (archivo|acumulado)/.test(em)){log.msg('❌ Ventas '+(e==='MAYOREO'?'Mayoreo':'SANVER')+': no se guardaron: '+em+'.','e');if(M){M.forEach(function(m){if(m&&m[mes]!=null)delete m[mes];});}}else log.msg('⚠️ Ventas '+e+': no se guardaron ('+em+'). ¿Ya corriste lab_tablas_08.sql? En este cálculo sí se usa el acumulado.','w');}
       log.msg('🛒 Ventas '+(e==='MF'?'Mas Ferre':e==='MAYOREO'?'Mayoreo':'SANVER')+' al '+v.corte+': acumulado del mes '+F(Math.round(o.total))+' en '+F(o.claves)+' claves'+(o.dia!=null?' · venta '+(o.dias>1?'de '+o.dias+' días (del '+(o.desde||mes+'-01')+' al '+v.corte+')':'del día')+' '+F(Math.round(o.dia))+' ('+F(o.conVenta)+' claves'+(o.negativas?', '+o.negativas+' con devolución neta':'')+')':''));
