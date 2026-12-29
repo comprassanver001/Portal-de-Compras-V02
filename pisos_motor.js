@@ -4,7 +4,7 @@
 // Unidad de cálculo: CAJA. M2 y tarimas salen del embalaje de cada clave.
 (function(G){
 'use strict';
-const X=G.PISOS={version:'1.0'};
+const X=G.PISOS={version:'1.1'};
 const norm=X.norm=s=>String(s==null?'':s).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase().replace(/\s+/g,' ').trim();
 const num=X.num=v=>{if(typeof v==='number')return isFinite(v)?v:0;if(v==null||v==='')return 0;const n=Number(String(v).replace(/[$,\s]/g,''));return isFinite(n)?n:0;};
 const cla=X.clave=v=>{const n=num(v);return n>0&&Number.isInteger(n)?n:null;};
@@ -86,9 +86,9 @@ X.zona=(B,z,ex,bo,P,o)=>{
         ss=Math.min(rnd(P.z*sd*Math.sqrt(P.lt)*cj/nL),Math.ceil(fc));}}
     const e=ex?rnd(ex.get(k.c)||0):null,q=(bo&&bo.get(k.c))||0,pos=(e||0)+q;let nec=0;
     if(ex&&fc>0&&k.t>0&&!X.FUERA.includes(k.e)&&pos<=fc*cj+ss)nec=Math.max(0,Math.ceil((fc*ck+ss-pos)/k.t));
-    let u4=0;for(let i=Math.max(0,T-4);i<T;i++)u4+=v[i];
-    return{k,abc:k.abc&&B.ZS&&B.zonas?k.abc[(B.zonas.find(q=>q.z===z)||{}).s]||'':'',fc,ss,ex:e,bo:q,pos,nec,u4:u4/4,ult:v[T-1]||0};});
-  return{z,f,cj,ck,filas};};
+    const su=(a,b)=>{let q=0;for(let i=Math.max(0,a);i<=b&&i<T;i++)q+=v[i];return q;},u4=su(T-4,T-1);
+    return{k,abc:k.abc&&B.ZS&&B.zonas?k.abc[(B.zonas.find(q=>q.z===z)||{}).s]||'':'',fc,ss,ex:e,bo:q,pos,nec,v,u4:u4/4,ult:v[T-1]||0,an4:u4,pr4:T>=11?su(T-11,T-8):0,u12:su(T-12,T-1),con12:h.filter(x=>x>0).length};});
+  return{z,f,cj,ck,filas,T};};
 
 // ── Capacidad y propuesta ── nb(clave) = número base de la sucursal (número, 'B', 'BX', 'P'…)
 X.plan=(R,cap,nb,P)=>{
@@ -116,30 +116,86 @@ X.leerProveedor=(aoa,B)=>{
     const um=L?norm(g(r,'UN.MEDIDA VENTA')):'',ca=L?0:num(g(r,'CAJA')),so=num(g(r,'CANTIDAD SOLICITADA'));
     const m2=L?(um==='CJ'?so*mc:so):(ca&&mc?ca*mc:num(g(r,'METROS'))),cj=L?(um==='CJ'?so:mc?so/mc:0):ca;
     const o={c:c0,cp,n:t(g(r,L?'TEXTO BREVE MATERIAL':'DESCRIPCION')),s:s||null,dest:L?t(g(r,'NOMBRE DESTINATARIO')):dest,oc,ocT:t(g(r,L?'PEDIDO CLIENTE/OC':'ORDEN COMPRA')),ped:t(g(r,L?'DOCUMENTO DE VENTAS':'# PEDIDO')),fp:X.fecha(g(r,L?'FECHA DEL DOCUMENTO':'FECHA CAPTURA PEDIDO')),
-      m2:Math.round(m2*100)/100,cj:Math.round(cj*100)/100,conf:L?num(g(r,'CANTIDAD CONFIRMADA'))*(um==='CJ'?mc:1):null,fprod:X.fecha(g(r,'FECHA PRODUCCION')),fent:L?X.fecha(g(r,'FECHA DOC.ENTREGA')):null,ent:t(g(r,'ENTREGAS')),tr:t(g(r,'TRANSPORTE')),lote:t(g(r,'NUMERO DE LOTE')),planta:t(g(r,'DESCRIPCION CENTRO')),bloq:t(g(r,'BLOQUEO DE ENTREGA DE PEDIDO')),disp:L?null:num(g(r,'INV. DISP. CAJAS')),est:t(g(r,L?'STATUS DEL MATERIAL':'ESTATUS ARTICULO'))};
-    o.et=X.etapa(o,tipo);lineas.push(o);
+      m2:Math.round(m2*100)/100,cj:Math.round(cj*100)/100,conf:L?num(g(r,'CANTIDAD CONFIRMADA'))*(um==='CJ'?mc:1):null,fprod:X.fecha(g(r,'FECHA PRODUCCION')),fent:L?X.fecha(g(r,'FECHA DOC.ENTREGA')):null,ent:t(g(r,'ENTREGAS')),tr:t(g(r,'TRANSPORTE')),lote:t(g(r,'NUMERO DE LOTE')),fac:L?'':t(g(r,'FOLIO')),ffac:L?null:X.fecha(g(r,'FECHA')),planta:t(g(r,'DESCRIPCION CENTRO')),bloq:t(g(r,'BLOQUEO DE ENTREGA DE PEDIDO')),est:t(g(r,L?'STATUS DEL MATERIAL':'ESTATUS ARTICULO'))};
+    o.et=X.etapa(o);lineas.push(o);
     const f=[];if(!c0)f.push('clave de proveedor desconocida');if(!s)f.push('sucursal desconocida');if(!oc)f.push('sin número de OC');if(!(m2>0))f.push('sin cantidad');if(f.length)sin.push({fila:i+1,cp,n:o.n,dest:o.dest,oc:o.ocT,por:f.join(', ')});}
   if(!lineas.length)throw new Error('El archivo no trae líneas de pedido.');
   return{prov:tipo,fecha,lineas,sin};};
-X.ETAPAS={EMBARCADA:'Embarcada',ENTREGA:'Con entrega programada',CONFIRMADA:'Con material confirmado',PRODUCCION:'En producción',DISPONIBLE:'Con inventario del proveedor',BLOQUEADA:'Bloqueada: por confirmar con cliente',ESPERA:'Sin confirmar'};
-X.etapa=(o,p)=>o.tr?'EMBARCADA':o.ent?'ENTREGA':o.conf>0?'CONFIRMADA':o.bloq?'BLOQUEADA':o.fprod?'PRODUCCION':p==='DALTILE'&&o.disp>0&&o.disp>=o.cj?'DISPONIBLE':'ESPERA';
+// En tránsito = solo lo que ya tiene factura. Lo demás es pedido sin salida confirmada, aunque el proveedor reporte avance.
+X.ETAPAS={TRANSITO:'En tránsito (con factura)',EMBARCADA:'Con transporte, sin factura',ENTREGA:'Entrega creada, sin factura',CONFIRMADA:'Material confirmado, sin factura',PRODUCCION:'En producción',BLOQUEADA:'Bloqueada: por confirmar con cliente',ESPERA:'Sin confirmar'};
+X.etapa=o=>o.fac?'TRANSITO':o.tr?'EMBARCADA':o.ent?'ENTREGA':o.conf>0?'CONFIRMADA':o.bloq?'BLOQUEADA':o.fprod?'PRODUCCION':'ESPERA';
 // Llegada estimada. Devuelve {f, por} o f=null si no hay con qué estimar (pedido vencido y sin confirmar)
 X.llegada=(o,P,hoy)=>{P=Object.assign({},X.PARAM,P);const mx=f=>f<hoy?hoy:f;
-  if(o.fent)return{f:mx(X.mas(o.fent,P.traslado)),por:'fecha de entrega + '+P.traslado+' días',firme:true};
-  if(o.fprod)return{f:mx(X.mas(o.fprod,P.produccion)),por:'fecha de producción + '+P.produccion+' días',firme:true};
-  if(o.et==='CONFIRMADA'||o.et==='DISPONIBLE')return{f:X.mas(hoy,P.produccion),por:'material disponible + '+P.produccion+' días',firme:false};
+  if(o.et==='TRANSITO')return o.ffac?{f:mx(X.mas(o.ffac,P.traslado)),por:'fecha de factura + '+P.traslado+' días',firme:true}:{f:X.mas(hoy,P.traslado),por:'facturado sin fecha: hoy + '+P.traslado+' días',firme:false};
+  if(o.fent)return{f:mx(X.mas(o.fent,P.traslado)),por:'fecha de entrega + '+P.traslado+' días',firme:false};
+  if(o.fprod)return{f:mx(X.mas(o.fprod,P.produccion)),por:'fecha de producción + '+P.produccion+' días',firme:false};
   if(o.fp){const f=X.mas(o.fp,P.lt*30.4);if(f>=hoy)return{f,por:'fecha de pedido + '+P.lt+' meses',firme:false};}
   return{f:null,por:'pedido vencido sin fecha del proveedor',firme:false};};
 
-// ── Pedido en camino que cuenta para el cálculo ── fuente: PROVEEDOR, HOJA o MIXTO
-// MIXTO = reporte del proveedor + lo pendiente del seguimiento que el reporte no podía traer (reporte parcial, pedido posterior al reporte o ya facturado)
-X.enCamino=(B,reps,fuente)=>{
-  const out=[],vis=new Set();
-  if(fuente!=='HOJA')reps.forEach(R=>R.lineas.forEach(o=>{if(!o.c||!o.s)return;vis.add(o.oc+'|'+o.c);out.push(Object.assign({p:R.prov,src:'PROVEEDOR'},o));}));
-  if(fuente!=='PROVEEDOR')(B.seg||[]).forEach(x=>{if(x[5]!=='PEN'||vis.has(x[1]+'|'+x[2]))return;const pr=x[0]==='D'?'DALTILE':'LAMOSA',R=reps.find(r=>r.prov===pr);
-    if(fuente==='MIXTO'&&R&&R.completo&&!x[8]&&!(x[6]&&R.fecha&&x[6]>R.fecha))return;
-    const k=B.K.get(x[2]);if(!k)return;out.push({p:pr,src:'HOJA',c:x[2],cp:k.cp,n:k.n,s:x[3],oc:x[1],fp:x[6],m2:x[4],cj:k.m?x[4]/k.m:0,conf:null,et:x[8]?'EMBARCADA':'ESPERA',fac:x[8]});});
+// ── Facturas: reporte de facturación de LAMOSA tal como llega, o la plantilla del portal ──
+X.PLANT_FAC=['PROVEEDOR','FACTURA','FECHA FACTURA','OC','CLAVE','SUCURSAL','CANTIDAD','UM'];
+X.leerFacturas=(aoa,B)=>{
+  let f0=-1,tipo=null;for(let i=0;i<Math.min(15,aoa.length);i++){const s=new Set((aoa[i]||[]).map(norm));
+    if(s.has('FOLIO FACTURA / REMISION')&&s.has('CANTIDAD FACTURADA')&&s.has('MATERIAL')){f0=i;tipo='LAMOSA';break;}
+    if(X.PLANT_FAC.every(h=>s.has(h))){f0=i;tipo='PLANTILLA';break;}}
+  if(!tipo)throw new Error('No reconozco el archivo. Debe ser el reporte de facturación de LAMOSA (Folio Factura / Remisión, Material, Cantidad facturada) o la plantilla de facturas del portal.');
+  const c=cols(aoa[f0]),g=(r,n)=>c[n]==null?null:r[c[n]],t=v=>String(v==null?'':v).trim(),L=tipo==='LAMOSA',m=new Map(),sin=[];let nc=0,otras=0;
+  for(let i=f0+1;i<aoa.length;i++){const r=aoa[i]||[],fo=t(g(r,L?'FOLIO FACTURA / REMISION':'FACTURA'));const q=num(g(r,L?'CANTIDAD FACTURADA':'CANTIDAD'));if(!fo&&!q)continue;
+    if(q<=0){nc++;continue;}
+    const p=L?'LAMOSA':norm(g(r,'PROVEEDOR')),cl=L?B.KP.get('L'+norm(g(r,'MATERIAL')))||null:cla(g(r,'CLAVE')),k=cl&&B.K.get(cl);if(L&&!cl){otras++;continue;}
+    const oc=X.oc(g(r,L?'NO DE PEDIDO A ORDEN DE COMPRA':'OC')),su=L?B.ZL.get(t(g(r,'DESTINATARIO'))):B.ZD.get(norm(g(r,'SUCURSAL'))),f=X.fecha(g(r,'FECHA FACTURA')),um=norm(g(r,L?'UN.MEDIDA VENTA':'UM'));
+    const e=[];if(!fo)e.push('sin factura');if(p!=='LAMOSA'&&p!=='DALTILE')e.push('proveedor desconocido');if(!k)e.push('clave que no está en la base');if(!oc)e.push('sin número de OC');if(!su)e.push('sucursal desconocida');if(!f)e.push('sin fecha');if(!/^(M2|METRO|CAJA|CJ)/.test(um))e.push('unidad que no es M2 ni CAJA');else if(k&&!(k.m>0))e.push('clave sin M2 por caja');
+    if(e.length){sin.push({fila:i+1,fo,cl:L?norm(g(r,'MATERIAL')):t(g(r,'CLAVE')),oc:t(g(r,L?'NO DE PEDIDO A ORDEN DE COMPRA':'OC')),por:e.join(', ')});continue;}
+    const m2=/^(CAJA|CJ)/.test(um)?q*k.m:q,w=[p[0],fo,oc,cl,su].join('|'),x=m.get(w);if(x)x.m2=Math.round((x.m2+m2)*100)/100;else m.set(w,{p,fo,f,oc,c:cl,s:su,m2:Math.round(m2*100)/100});}
+  return{tipo,lineas:[...m.values()],sin,notasCredito:nc,otras};};
+X.llaveFac=x=>[x.p[0],x.fo,x.oc,x.c,x.s].join('|');
+// Recepciones del sistema en M2 por OC + clave
+X.recM2=(B,rec)=>{const m=new Map();(rec||[]).forEach(r=>{const c=Number(r.clave),k=B.K.get(c);if(!k)return;const q=Number(r.folio_oc)+'|'+c;m.set(q,(m.get(q)||0)+num(r.cantidad)*(/^METRO|^M2/.test(norm(r.unidad))?1:k.m||1));});return m;};
+// Facturado que aún no se recibe. Lo recibido en el sistema se descuenta primero de lo que el seguimiento ya da por recibido.
+// Una factura con más de X.FACV días sin recibo no cuenta: queda aparte para revisarla (viejas=true).
+X.FACV=45;
+X.transito=(B,fac,rec,hoy)=>{
+  const seg=B.seg||[],yaR=new Map(),cerr=new Set(),L=new Map();
+  seg.forEach(x=>{const q=x[1]+'|'+x[2];if(x[5]==='REC')yaR.set(q,(yaR.get(q)||0)+x[4]);if(x[5]!=='PEN'&&x[8])cerr.add(x[0]+'|'+x[8]+'|'+q);});
+  seg.forEach(x=>{if(x[5]==='PEN'&&x[8]&&B.K.has(x[2])){const o={p:x[0]==='D'?'DALTILE':'LAMOSA',fo:x[8],f:null,oc:x[1],c:x[2],s:x[3],m2:x[4],fp:x[6]};L.set(X.llaveFac(o),o);}});
+  (fac||[]).forEach(x=>{if(!B.K.has(x.c)||cerr.has(x.p[0]+'|'+x.fo+'|'+x.oc+'|'+x.c))return;const w=X.llaveFac(x),y=L.get(w);L.set(w,Object.assign({fp:y&&y.fp||null},x));});
+  const R=X.recM2(B,rec),lib=new Map();
+  return[...L.values()].sort((a,b)=>(a.f||a.fp||'')<(b.f||b.fp||'')?-1:1).map(x=>{const q=x.oc+'|'+x.c;if(!lib.has(q))lib.set(q,Math.max(0,(R.get(q)||0)-(yaR.get(q)||0)));const d=Math.min(x.m2,lib.get(q));lib.set(q,lib.get(q)-d);return Object.assign({},x,{m2:x.m2-d,tot:x.m2,vieja:!!(hoy&&x.f&&X.dif(x.f,hoy)>X.FACV)});}).filter(x=>x.m2>0.03*x.tot);};
+
+// ── Pedido pendiente ── fuente: PROVEEDOR, HOJA o MIXTO
+// MIXTO = reporte del proveedor + lo pendiente del seguimiento que el reporte no podía traer (reporte parcial o pedido posterior al reporte)
+X.enCamino=(B,reps,fuente,tran)=>{
+  const out=[],vis=new Set(),tq=new Map();
+  (tran||[]).forEach(x=>{const k=B.K.get(x.c),q=x.oc+'|'+x.c;out.push({p:x.p,src:'FACTURA',c:x.c,cp:k.cp,n:k.n,s:x.s,oc:x.oc,fp:x.fp,m2:x.m2,cj:k.m?x.m2/k.m:0,conf:null,et:'TRANSITO',fac:x.fo,ffac:x.f});const l=tq.get(q)||[];l.push({f:x.f,m2:x.m2});tq.set(q,l);});
+  // resta de una línea pendiente lo ya facturado después del reporte (o sin fecha), para no contarlo dos veces
+  const resta=(o,fr)=>{const l=tq.get(o.oc+'|'+o.c);if(!l)return o;let m=o.m2;l.forEach(t=>{if(t.m2>0&&(!t.f||!fr||t.f>fr)){const d=Math.min(m,t.m2);m-=d;t.m2-=d;}});return m===o.m2?o:Object.assign({},o,{m2:m,cj:o.m2?o.cj*m/o.m2:0});};
+  const pon=(o,fr,p,src)=>{o=Object.assign({p,src},resta(o,fr));if(!(o.m2>0.01))return;if(!o.fac)o.et=X.etapa(o);out.push(o);};
+  if(fuente!=='HOJA')reps.forEach(R=>R.lineas.forEach(o=>{if(!o.c||!o.s||!B.K.has(o.c))return;vis.add(o.oc+'|'+o.c);pon(o,R.fecha,R.prov,'PROVEEDOR');}));
+  if(fuente!=='PROVEEDOR')(B.seg||[]).forEach(x=>{if(x[5]!=='PEN'||x[8]||vis.has(x[1]+'|'+x[2]))return;const pr=x[0]==='D'?'DALTILE':'LAMOSA',R=reps.find(r=>r.prov===pr);
+    if(fuente==='MIXTO'&&R&&R.completo&&!(x[6]&&R.fecha&&x[6]>R.fecha))return;
+    const k=B.K.get(x[2]);if(!k)return;pon({c:x[2],cp:k.cp,n:k.n,s:x[3],oc:x[1],fp:x[6],m2:x[4],cj:k.m?x[4]/k.m:0,conf:null},null,pr,'HOJA');});
   return out;};
+
+// ── Meses de inventario ── venta4 = suma de 4 meses (como la hoja: existencia ÷ (venta ÷ 4)); sin venta = null
+X.meses=(cajas,venta4)=>venta4>0?cajas/(venta4/4):null;
+X.GRUPO=a=>({AAA:'ALTA',A:'ALTA',B:'MEDIA',C:'MEDIA',X:'LENTA',Y:'LENTA',N:'NUEVOS'})[a]||'SIN CLASIFICAR';
+
+// ── A qué sucursal se le puede pedir (pestaña MOVIMIENTOS): sobrantes de las paradas anteriores ──
+X.RUTA={SANVER:['Tantoyuca','','Tantoyuca','Tantoyuca'],ALAMO:['Tihuatlan','','Tantoyuca','Alamo'],BODEGA:['Huejutla','','Tantoyuca','Huejutla'],'DEL CARMEN':['Tamazunchale','Huejutla','Tantoyuca','Tamazunchale'],'LA FUENTE':['Huejutla','','Tantoyuca','Huejutla'],'LA RIVERA':['Tuxpan','','Tantoyuca','Tuxpan'],MANTE:['Mante','Valles','Tantoyuca','Mante'],MARTINEZ:['Martinez','Alamo','Tantoyuca','Martinez'],NARANJOS:['Naranjos','Tuxpan','Tantoyuca','Naranjos'],'PUEBLO VIEJO':['Tampico','','Tantoyuca','Tampico'],TAMPICO:['Tampico','','Tantoyuca','Tampico'],TIHUATLAN:['Alamo','','Tantoyuca','Tihuatlan'],TUXPAN:['Tuxpan','Alamo','Tantoyuca','Tuxpan'],VALLES:['Valles','Tamazunchale','Huejutla','Valles'],ZACATIPAN:['Tamazunchale','Huejutla','Tantoyuca','Tamazunchale'],COATZINTLA:['Coatzintla','Alamo','Tantoyuca','Coatzintla']};
+X.MOV={obj:4,max:5,min:{ALTA:4.5,NUEVOS:4.5,MEDIA:3,LENTA:2},dias:{AAA:125,A:125,B:168,C:168,N:168,X:0,Y:0}};
+X.ORDENS=['SANVER','ALAMO','BODEGA','DEL CARMEN','LA FUENTE','LA RIVERA','MANTE','MARTINEZ','NARANJOS','PUEBLO VIEJO','TAMPICO','TIHUATLAN','TUXPAN','VALLES','ZACATIPAN','COATZINTLA'];
+X.parada=(o,d)=>{if(o===d||!X.RUTA[o]||!X.RUTA[d])return 0;const z=X.RUTA[d][3];for(let i=0;i<3;i++)if(X.RUTA[o][i]&&X.RUTA[o][i]===z)return i+1;return 0;};
+// D: Map sucursal → {ex, bo, vm, abc} de una clave; ct = cajas por tarima. Devuelve por sucursal {sob, nec, pedir, envia:[p1,p2,p3], reg}
+X.movs=(D,ct)=>{const M=X.MOV,S=X.ORDENS.filter(s=>D.has(s)),o={};
+  S.forEach(s=>{const x=D.get(s),dd=M.dias[x.abc],g=X.GRUPO(x.abc);let sob=0,nec=0;
+    if(ct>0&&dd!=null){const kc=dd/30*x.vm,km=(M.min[g]!=null?M.min[g]:M.min.MEDIA)*x.vm,q=x.ex-Math.max(kc,km);if(q>0)sob=Math.floor(q/ct);}
+    if(ct>0&&x.vm>0){const nd=M.obj*x.vm-x.ex-x.bo;if(nd>0)nec=Math.max(0,Math.min(rnd(nd/ct),Math.floor((M.max*x.vm-x.ex-x.bo)/ct)));}
+    o[s]={sob,nec,pedir:'',envia:['','',''],reg:''};});
+  S.forEach(s=>{if(s==='SANVER')return;
+    let r=o[s].nec;const p=[];for(let i=1;i<=3&&r>0;i++)S.forEach(q=>{if(r>0&&X.parada(q,s)===i&&o[q].sob>0){const n=Math.min(r,o[q].sob);p.push([q,n]);r-=n;}});o[s].pedir=p;
+    r=o[s].sob;if(r<=0)return;for(let i=1;i<=3;i++){const l=[];S.forEach(q=>{if(r>0&&X.parada(s,q)===i&&o[q].nec>0){const n=Math.min(r,o[q].nec);l.push([q,n]);r-=n;}});o[s].envia[i-1]=l;}
+    const v=D.get('SANVER');o[s].reg=v&&ct>0?Math.max(0,Math.min(r,Math.floor((M.max*v.vm-v.ex)/ct))):0;});
+  return o;};
 
 // ── Comparativo de OCs: sistema, proveedor, seguimiento de la hoja y entradas reales ──
 X.CAT={SUCURSAL:['Va a otra sucursal','Corregir el destino en el sistema o avisar al proveedor'],SIN_SISTEMA:['El proveedor la tiene y el sistema no','Revisar si falta la OC o esa clave en la OC'],CERRADA:['El proveedor la tiene y en el sistema está cerrada','Confirmar con el proveedor si aún la va a surtir'],CANTIDAD:['Cantidad distinta','Revisar cantidad y unidad de la OC'],RECIBIDA:['Ya se recibió y sigue abierta','Cerrar en el sistema'],CANCELADA:['Cancelada en el seguimiento y sigue abierta','Cancelar en el sistema'],PARCIAL:['Entrega parcial: el proveedor ya no tiene el resto','Cerrar el saldo o volver a pedirlo'],SOLO_SISTEMA:['Solo está abierta en el sistema','Preguntar al proveedor; si no existe, cancelarla'],POR_VALIDAR:['Sin reporte para comparar','Cargar el reporte completo del proveedor'],COINCIDE:['Coincide','Nada por hacer']};
