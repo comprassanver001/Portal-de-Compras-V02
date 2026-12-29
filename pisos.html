@@ -7,7 +7,7 @@
 <title>Pisos · compra por sucursal</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
-<script src="pisos_motor.js?v=20261229a" charset="utf-8"></script>
+<script src="pisos_motor.js?v=20261229b" charset="utf-8"></script>
 <style>
 :root{--navy:#1e3a5f;--navy2:#1c4587;--bg:#f5f6fa;--sf:#fff;--brd:#e2e6ed;--tx:#1a2035;--tx2:#5b6b85;--ok:#2e7d32;--okbg:#e6f2e8;--warn:#7a5a00;--warnbg:#fdf3d8;--err:#b3281c;--errbg:#fdeaea}
 *{box-sizing:border-box;margin:0;padding:0}
@@ -124,8 +124,8 @@ const nbDe=s=>c=>{const t=S.nb.get(c),x=t&&t[s];return x?x[1]:null;};
 function calcular(){
   S.cam=X.enCamino(S.B,S.reps,S.P.fuente);const h=hoy();S.cam.forEach(o=>o.ll=X.llegada(o,S.P,h));S.Z=new Map();
   const bo=new Map(),ar=new Map();S.cam.forEach(o=>{const q=bo.get(o.s)||bo.set(o.s,new Map()).get(o.s);q.set(o.c,(q.get(o.c)||0)+o.cj);const w=o.s+'|'+o.c;if(o.ll.f&&(!ar.has(w)||o.ll.f<ar.get(w)))ar.set(w,o.ll.f);});
-  S.B.zonas.forEach(z=>{let ex;if(z.s==='SANVER')ex=S.exS;else if(!S.tInv.has(z.s))ex=null;else{ex=new Map();S.inv.forEach((t,c)=>{if(t[z.s])ex.set(c,Number(t[z.s][0])||0);});}
-    const R=X.plan(X.zona(S.B,z.z,ex,bo.get(z.s),S.P),cap(z),nbDe(z.s),S.P);R.s=z.s;R.sinInv=!ex;
+  S.B.zonas.forEach(z=>{let ex;if(z.s==='SANVER')ex=S.exS;else if(!S.tInv.has(z.s)){const m=(S.B.exS||{})[z.s];ex=m?new Map(m.q):null;}else{ex=new Map();S.inv.forEach((t,c)=>{if(t[z.s])ex.set(c,Number(t[z.s][0])||0);});}
+    const R=X.plan(X.zona(S.B,z.z,ex,bo.get(z.s),S.P),cap(z),nbDe(z.s),S.P);R.s=z.s;R.sinInv=!ex;R.mano=ex&&z.s!=='SANVER'&&!S.tInv.has(z.s)?S.B.exS[z.s].f:null;
     R.filas.forEach(r=>{r.ag=r.fc>0&&r.ex!=null?X.mas(h,Math.max(0,r.ex)/r.fc*30.4):null;r.lleg=ar.get(z.s+'|'+r.k.c)||null;
       r.hueco=X.RESURT.includes(r.k.e)&&!(typeof r.nb==='string'&&r.nb)&&r.fc>=1&&r.ag&&X.dif(h,r.ag)<=S.P.lt*30.4&&(r.bo>0?(!r.lleg||r.ag<r.lleg):true);
       r.alerta=!r.hueco?'':r.bo>0?(r.lleg?'Se acaba '+X.dif(r.ag,r.lleg)+' días antes de que llegue':'Se acaba y el pedido no tiene fecha'):'Se acaba y no hay pedido';});
@@ -136,6 +136,7 @@ function pintarNav(){$('nav').innerHTML=TABS.map(t=>'<button class="'+(S.tab===t
 function ir(t){S.tab=t;pintar();}
 function pintar(){pintarNav();const a=[];
   if(S.B){const si=[...S.Z.values()].filter(r=>r.sinInv).map(r=>SUCN(r.s));if(si.length)a.push('<div class="aviso e"><b>'+esc(si.join(', '))+' sin existencias.</b> El archivo de existencias de Mas Ferre'+(S.invF?' del '+fF(S.invF):'')+' no trae '+(si.length>1?'esas sucursales':'esa sucursal')+', así que no se calcula su propuesta.</div>');
+    [...S.Z.values()].filter(r=>r.mano).forEach(r=>a.push('<div class="aviso"><b>'+esc(SUCN(r.s))+'</b> usa existencias capturadas a mano del '+fF(r.mano)+', porque no viene en el archivo de Mas Ferre. Para actualizarlas, sube otra vez la base de pisos.</div>'));
     const m=new Date(),u=X.ym((m.getFullYear()-2024)*12+m.getMonth()-1);if(S.B.completo<u)a.push('<div class="aviso">La venta por sucursal llega a '+S.B.completo+'. Se actualiza al subir la plantilla mensual en Admin → Ventas mensuales.</div>');
     S.reps.forEach(r=>{if(!r.completo)a.push('<div class="aviso">El reporte de '+r.prov+' está marcado como parcial ('+r.lineas.length+' líneas). Lo que no trae se toma del seguimiento de la hoja y no se usa para decir que una OC sobra.</div>');});
     ['LAMOSA','DALTILE'].filter(p=>!S.reps.some(r=>r.prov===p)).forEach(p=>a.push('<div class="aviso">Falta cargar el back order de '+p+' en «Cargas y parámetros». Mientras tanto se usa el seguimiento de la hoja.</div>'));}
@@ -237,7 +238,7 @@ function excelBase(){const B=S.B,su=B.zonas.map(z=>z.s),n=X.mi(B.completo)+1,ms=
   Object.keys(B.ven).forEach(z=>Object.keys(B.ven[z]).forEach(c=>{const a=new Array(n).fill('');const l=B.ven[z][c];for(let i=0;i<l.length;i+=2)a[l[i]]=l[i+1];v.push([z,Number(c)].concat(a));}));
   bajar('Base_pisos.xlsx',[['SUCURSALES',[['ZONA','SUCURSAL','CAPACIDAD M2','DESTINATARIO LAMOSA','NOMBRE DALTILE']].concat(B.zonas.map(z=>[z.z,z.s,z.cap,z.lam.join(', '),z.dal.join(', ')]))],
    ['CATALOGO',[['CLAVE','DESCRIPCION','PROVEEDOR','CLAVE PROVEEDOR','FORMATO','M2 POR CAJA','CAJAS POR TARIMA','KG POR TARIMA','ESTATUS COMPRA','SUMAR VENTA DE ANTERIOR','CLAVE ANTERIOR'].concat(su.map(s=>'ABC '+s))].concat(B.cat.map(k=>[k.c,k.n,k.p,k.cp,k.f,k.m,k.t,k.kg||'',k.e,k.ant?'SI':'',k.ant||''].concat(su.map(s=>k.abc[s]||''))))],['VENTAS',v],
-   ['SEGUIMIENTO',[['PROVEEDOR','OC','CLAVE','SUCURSAL','M2','ESTADO','FECHA PEDIDO','FECHA RECIBO','FACTURA']].concat(B.seg.map(x=>[x[0]==='D'?'DALTILE':'LAMOSA',x[1],x[2],x[3],x[4],{PEN:'PENDIENTE',REC:'RECIBIDO',CAN:'CANCELADO'}[x[5]],x[6]||'',x[7]||'',x[8]]))],['EXISTENCIA SANVER',[['CLAVE','CAJAS']].concat(B.exi)]]);}
+   ['SEGUIMIENTO',[['PROVEEDOR','OC','CLAVE','SUCURSAL','M2','ESTADO','FECHA PEDIDO','FECHA RECIBO','FACTURA']].concat(B.seg.map(x=>[x[0]==='D'?'DALTILE':'LAMOSA',x[1],x[2],x[3],x[4],{PEN:'PENDIENTE',REC:'RECIBIDO',CAN:'CANCELADO'}[x[5]],x[6]||'',x[7]||'',x[8]]))],['EXISTENCIA SANVER',[['CLAVE','CAJAS']].concat(B.exi)],['EXISTENCIA SUCURSAL',[['SUCURSAL','CLAVE','DESCRIPCION','CAJAS','FECHA']].concat(...Object.keys(B.exS||{}).map(s=>B.exS[s].q.map(x=>[s,x[0],(B.K.get(x[0])||{}).n||'',x[1],B.exS[s].f])))]]);}
 function leerPar(){const o={cap:{}};['lt','rp','z','traslado','produccion','aviso'].forEach(k=>o[k]=Number($('v-'+k).value));o.fuente=$('v-fuente').value;S.B.zonas.forEach((z,i)=>o.cap[z.z]=Number($('cap-'+i).value));return o;}
 async function pedirPin(){const o=leerPar();if(!(o.lt>0&&o.lt<=6&&o.rp>=0&&o.rp<=6&&o.z>=0&&o.z<=4&&o.traslado>=0&&o.produccion>=0&&o.aviso>0)||Object.values(o.cap).some(x=>!(x>0))){toast('Revisa los parámetros: hay valores vacíos o fuera de rango.');return;}
   S.nP=o;const ch=[];['lt','rp','z','traslado','produccion','aviso','fuente'].forEach(k=>{if(o[k]!==S.P[k])ch.push(k==='fuente'?'fuente del pedido en camino':{lt:'meses de entrega',rp:'cobertura',z:'seguridad',traslado:'días de traslado',produccion:'días de producción',aviso:'aviso'}[k]+' '+S.P[k]+' → '+o[k]);});S.B.zonas.forEach(z=>{if(o.cap[z.z]!==cap(z))ch.push(SUCN(z.s)+' '+f0(cap(z))+' → '+f0(o.cap[z.z])+' M2');});

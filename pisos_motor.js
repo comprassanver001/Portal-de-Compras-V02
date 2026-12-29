@@ -38,7 +38,7 @@ const prom=a=>a.reduce((x,y)=>x+y,0)/a.length;
 const cols=h=>{const m={};h.forEach((x,j)=>{const k=norm(x);if(k&&m[k]==null)m[k]=j;});return m;};
 X.leerBase=aoas=>{
   const falta=['CATALOGO','SUCURSALES','VENTAS'].filter(n=>!aoas[n]||aoas[n].length<2);if(falta.length)throw new Error('Al archivo le falta la hoja '+falta.join(', ')+'.');
-  const B={zonas:[],cat:[],ven:{},seg:[],exi:[],completo:null},notas=[];
+  const B={zonas:[],cat:[],ven:{},seg:[],exi:[],exS:{},completo:null},notas=[];
   {const A=aoas.SUCURSALES,c=cols(A[0]);['ZONA','SUCURSAL','CAPACIDAD M2'].forEach(k=>{if(c[k]==null)throw new Error('SUCURSALES: falta la columna '+k+'.');});
    for(const r of A.slice(1)){if(!r[c.ZONA])continue;B.zonas.push({z:String(r[c.ZONA]).trim(),s:norm(r[c.SUCURSAL]),cap:num(r[c['CAPACIDAD M2']]),lam:String(r[c['DESTINATARIO LAMOSA']]||'').split(/[,;\s]+/).filter(Boolean),dal:String(r[c['NOMBRE DALTILE']]||'').split(/[,;]+/).map(norm).filter(Boolean)});}}
   const suc=B.zonas.map(z=>z.s),zi=new Map(B.zonas.map(z=>[norm(z.z),z.z]));
@@ -52,6 +52,14 @@ X.leerBase=aoas=>{
    B.completo=X.ym(Math.max(...ms.map(x=>x[1])));}
   if(aoas.SEGUIMIENTO){const A=aoas.SEGUIMIENTO,c=cols(A[0]);for(const r of A.slice(1)){const k=cla(r[c.CLAVE]),oc=X.oc(r[c.OC]);if(!k||!oc)continue;B.seg.push([norm(r[c.PROVEEDOR])[0],oc,k,norm(r[c.SUCURSAL]),num(r[c.M2]),norm(r[c.ESTADO]).slice(0,3),X.fecha(r[c['FECHA PEDIDO']]),X.fecha(r[c['FECHA RECIBO']]),String(r[c.FACTURA]||'')]);}}
   if(aoas['EXISTENCIA SANVER']){const A=aoas['EXISTENCIA SANVER'],c=cols(A[0]);for(const r of A.slice(1)){const k=cla(r[c.CLAVE]);if(k)B.exi.push([k,num(r[c.CAJAS])]);}}
+  // Existencias capturadas a mano de una sucursal que no viene en el archivo de Mas Ferre (renglón sin CAJAS = no capturado)
+  if(aoas['EXISTENCIA SUCURSAL']){const A=aoas['EXISTENCIA SUCURSAL'],c=cols(A[0]);if(['SUCURSAL','CLAVE','CAJAS','FECHA'].some(k=>c[k]==null))throw new Error('EXISTENCIA SUCURSAL: debe traer SUCURSAL, CLAVE, CAJAS y FECHA.');
+    const RS=new Map(B.cat.map(k=>[k.c,k]));let vac=0;for(const r of A.slice(1)){const k=cla(r[c.CLAVE]),s=norm(r[c.SUCURSAL]);if(!k||!s)continue;if(!suc.includes(s))throw new Error('EXISTENCIA SUCURSAL: no conozco la sucursal '+s+'.');
+      const v=r[c.CAJAS];if(v==null||String(v).trim()===''){const q=RS.get(k);if(q&&X.RESURT.includes(q.e))vac++;continue;}
+      if(isNaN(Number(String(v).replace(/[,\s]/g,''))))throw new Error('EXISTENCIA SUCURSAL: la clave '+k+' tiene un valor que no es número ('+v+').');
+      const o=B.exS[s]=B.exS[s]||{f:null,q:[]};o.q.push([k,num(v)]);const f=X.fecha(r[c.FECHA]);if(f&&(!o.f||f>o.f))o.f=f;}
+    Object.keys(B.exS).forEach(s=>{if(!B.exS[s].f)throw new Error('EXISTENCIA SUCURSAL: falta la FECHA de '+s+'.');});
+    if(vac)notas.push(vac+' claves resurtibles sin existencia capturada en EXISTENCIA SUCURSAL'+(Object.keys(B.exS).length?' (se toman como 0)':''));}
   return{base:B,notas};};
 X.preparar=B=>{B.K=new Map(B.cat.map(k=>[k.c,k]));B.KP=new Map();B.cat.forEach(k=>{if(k.cp)String(k.cp).split(/[,;\s]+/).forEach(x=>x&&B.KP.set(k.p[0]+x,k.c));});
   B.ZL=new Map();B.ZD=new Map();B.ZS=new Map();B.zonas.forEach(z=>{z.lam.forEach(d=>B.ZL.set(d,z.s));z.dal.forEach(d=>B.ZD.set(d,z.s));B.ZD.set(z.s,z.s);B.ZS.set(z.s,z);});return B;};
@@ -179,6 +187,6 @@ X.agregarVentas=(B,ao,mesFin,mesDe,factores)=>{
   Object.keys(ac).forEach(z=>{const o=B.ven[z]=B.ven[z]||{};Object.keys(ac[z]).forEach(c=>nuevos.forEach(i=>{const q=ac[z][c][i];if(q){(o[c]=o[c]||[]).push(i,Math.round(q*1000)/1000);}}));});
   const dif=rev.g?rev.n/rev.g-1:0;B.completo=mesFin;
   return{nuevos:nuevos.map(X.ym),aviso:Math.abs(dif)>0.1?'La venta de '+X.ym(u)+' en la plantilla difiere '+Math.round(dif*100)+'% de la guardada para pisos: revisar unidades antes de usar la propuesta.':''};};
-X.empacar=B=>({zonas:B.zonas,cat:B.cat,ven:B.ven,seg:B.seg,exi:B.exi,completo:B.completo});
+X.empacar=B=>({zonas:B.zonas,cat:B.cat,ven:B.ven,seg:B.seg,exi:B.exi,exS:B.exS||{},completo:B.completo});
 if(typeof module!=='undefined')module.exports=X;
 })(typeof window!=='undefined'?window:globalThis);
