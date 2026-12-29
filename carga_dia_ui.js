@@ -411,7 +411,7 @@
       // unidades del RP03-08 de hoy (existencias MF y número base vienen en unidad básica de venta) y regla de venta real
       if(CD.D.rp0308){var MB=C.mapaBV(CD.D.rp0308.claves);ctx.uBV=new Map(Object.keys(MB.c).map(function(k){return[Number(k),MB.c[k]];}));ctx.ls=new Set(MB.ls);var nU=P.unidadesMFctx(ctx);
         log.msg('🔁 Unidades: '+F(ctx.uBV.size)+' claves con unidad de venta de varias piezas · existencia MF convertida a unidad mínima en '+F(nU)+' claves · '+F(ctx.ls.size)+' claves LS (solo mayoreo).');}
-      ctx.ventaReal=!!cfg.ventaReal;log.msg(ctx.ventaReal?'🛒 Venta real ENCENDIDA: demanda = mayoreo + Mas Ferre − entregas directas, + lo que les falta a las tiendas para su número base.':'ℹ️ Venta real apagada: la demanda sale de la venta SANVER (como hasta ahora).');
+      ctx.ventaReal=!!cfg.ventaReal;log.msg(ctx.ventaReal?'🛒 Venta real ENCENDIDA: demanda = mayoreo + Mas Ferre + consumo de producción − entregas directas, + lo que les falta a las tiendas para su número base.':'ℹ️ Venta real apagada: la demanda sale de la venta SANVER (como hasta ahora).');
       var vtas=await ventasDelDia(ctx,log);
       var H=await historial(ctx,fecha,log);
       log.msg('🧩 Armando el día '+fecha+' con los reportes…');await pausa();
