@@ -181,6 +181,7 @@
   <div class="tab" onclick="switchTab(9)" id="tab-prop" style="order:4"><span class="tab-icon">📝</span>Propuestas de compra</div>
   <div class="tab" onclick="switchTab(10)" id="tab-cmp" style="order:5"><span class="tab-icon">⚖️</span>Comparativos</div>
   <div class="tab" onclick="switchTab(11)" id="tab-cal" style="order:4"><span class="tab-icon">🗓️</span>Calendario de pedidos</div>
+  <div class="tab" onclick="switchTab(12)" id="tab-pisos" style="order:6"><span class="tab-icon">🧱</span>Pisos</div>
 </div>
 
 <div class="frames">
@@ -403,6 +404,10 @@
     <div class="loader" id="ld-11"><div class="spinner"></div><p>Cargando calendario de pedidos…</p></div>
     <iframe id="fr-11" onload="window.hideLd&&window.hideLd(11)"></iframe>
   </div>
+  <div class="frame-wrap" id="fw-12">
+    <div class="loader" id="ld-12"><div class="spinner"></div><p>Cargando pisos…</p></div>
+    <iframe id="fr-12" onload="window.hideLd&&window.hideLd(12)"></iframe>
+  </div>
 </div>
 
 <script>
@@ -527,7 +532,7 @@ function loadTab(i){ // i = 1..5 (iframes)
   const fr=document.getElementById('fr-'+i);if(i>=1&&i<=5&&!loadedTabs[k]&&fr&&SRCS[k]){loadedTabs[k]=true;fr.src=SRCS[k]+(String(SRCS[k]).includes('?')?'&':'?')+'v='+PAG_VER;}
 }
 // Pestañas del módulo de planeación (se cargan al abrirlas por primera vez)
-const SRCS_PLAN={7:'plan_oc.html',8:'plan_admin.html',9:'plan_propuestas.html',10:'comparativos.html',11:'plan_calendario.html'};
+const SRCS_PLAN={7:'plan_oc.html',8:'plan_admin.html',9:'plan_propuestas.html',10:'comparativos.html',11:'plan_calendario.html',12:'pisos.html'};
 // Calendario de pedidos → abre Propuestas de compra con las claves del pedido listas para crear el folio
 function abrirPropuestaCon(claves,origen,todas,conBO){const fr=document.getElementById('fr-9');const l=document.getElementById('ld-9');if(l)l.classList.remove('hidden');
   fr.src='plan_propuestas.html?claves='+encodeURIComponent(claves.join(','))+'&grupo='+encodeURIComponent((todas||[]).join(','))+'&origen='+encodeURIComponent(origen||'')+(conBO?'&bo=1':'')+'&t='+Date.now();switchTab(9);}

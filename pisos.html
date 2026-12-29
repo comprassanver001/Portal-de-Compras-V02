@@ -1,0 +1,255 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<script src="pruebas_guard.js?v=20261205a" charset="utf-8"></script>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Pisos · compra por sucursal</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<script src="pisos_motor.js?v=20261229a" charset="utf-8"></script>
+<style>
+:root{--navy:#1e3a5f;--navy2:#1c4587;--bg:#f5f6fa;--sf:#fff;--brd:#e2e6ed;--tx:#1a2035;--tx2:#5b6b85;--ok:#2e7d32;--okbg:#e6f2e8;--warn:#7a5a00;--warnbg:#fdf3d8;--err:#b3281c;--errbg:#fdeaea}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:'Segoe UI',system-ui,sans-serif;background:var(--bg);color:var(--tx);font-size:14px}
+header{background:var(--navy);color:#fff;padding:14px 22px}header h1{font-size:17px}
+.embed header{display:none}
+main{max-width:1500px;margin:0 auto;padding:16px 16px 60px}
+.card{background:var(--sf);border:1px solid var(--brd);border-radius:12px;padding:14px 18px;margin-bottom:14px}
+h2{font-size:15px;color:var(--navy);margin-bottom:6px}
+.d{color:var(--tx2);font-size:12.5px;line-height:1.5}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+input,select,textarea{padding:7px 9px;border:1.5px solid #c9d4f0;border-radius:8px;font-size:13px;font-family:inherit;background:#fff}
+button{background:var(--navy2);color:#fff;border:none;border-radius:8px;padding:8px 14px;font-weight:700;font-size:13px;cursor:pointer;font-family:inherit}
+button.b2{background:#fff;color:var(--navy2);border:1.5px solid #c9d4f0}
+button:disabled{opacity:.45;cursor:not-allowed}
+nav{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}
+nav button{background:#fff;color:var(--navy);border:1px solid var(--brd)}nav button.on{background:var(--navy);color:#fff}
+.kpis{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px}
+.kpi{border:1px solid var(--brd);border-radius:10px;padding:8px 14px;min-width:140px;background:#fff}
+.kpi b{display:block;font-size:18px;color:var(--navy)}.kpi span{font-size:11.5px;color:var(--tx2)}
+button.kpi{text-align:left;font-weight:400;color:var(--tx)}button.kpi.on{border-color:var(--navy);background:#eef3fc}
+.scroll{overflow:auto;max-height:66vh;border:1px solid var(--brd);border-radius:10px;background:#fff}
+table{border-collapse:collapse;font-size:12.5px;width:100%}
+th,td{border-bottom:1px solid var(--brd);padding:6px 8px;text-align:left;white-space:nowrap}
+th{background:#f0f4ff;color:var(--navy);position:sticky;top:0;z-index:1;font-size:12px}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
+td.ds{max-width:320px;overflow:hidden;text-overflow:ellipsis}
+.chip{font-size:11px;font-weight:700;padding:2px 8px;border-radius:20px;display:inline-block}
+.ok{background:var(--okbg);color:var(--ok)}.wa{background:var(--warnbg);color:var(--warn)}.er{background:var(--errbg);color:var(--err)}.gr{background:#eef1f6;color:#475569}
+.aviso{background:var(--warnbg);border:1px solid #ecd58b;color:#5c4400;border-radius:10px;padding:10px 14px;margin-bottom:12px;font-size:13px;line-height:1.5}
+.aviso.e{background:var(--errbg);border-color:#efb3ac;color:#7a1f1f}
+td input{width:66px;padding:4px 6px;text-align:right}
+a.lk{color:var(--navy2);cursor:pointer;text-decoration:underline}
+.err{color:var(--err);font-size:12.5px;margin-top:6px}
+.modal{display:none;position:fixed;inset:0;background:rgba(15,23,42,.45);z-index:50;align-items:center;justify-content:center;padding:16px}
+.modal .card{width:460px;max-width:100%}
+.toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:#1a2035;color:#fff;padding:9px 16px;border-radius:8px;font-size:13px;display:none;z-index:99}
+</style>
+<script>if(window.self!==window.top)document.documentElement.classList.add('embed');</script>
+</head>
+<body>
+<header><h1>Pisos · compra por sucursal</h1></header>
+<div id="lock" class="card" style="max-width:420px;margin:60px auto"><h2>Acceso</h2><p class="d" style="margin-bottom:10px">Usa la contraseña del portal.</p>
+  <div class="row"><input type="password" id="pw" placeholder="Contraseña" style="flex:1" onkeydown="if(event.key==='Enter')entrar()"><button onclick="entrar()">Entrar</button></div><div class="err" id="pw-err"></div></div>
+<main id="app" style="display:none">
+  <nav id="nav"></nav>
+  <div id="avisos"></div>
+  <div id="cont"><p class="d">Cargando…</p></div>
+</main>
+<div class="modal" id="m-pin"><div class="card"><h2>Guardar parámetros con PIN</h2><p class="d" id="pin-txt" style="margin-bottom:8px"></p>
+  <select id="pin-u" style="width:100%"></select><input type="password" id="pin-p" placeholder="PIN" inputmode="numeric" autocomplete="off" style="width:100%;margin-top:6px"><div class="err" id="pin-err"></div>
+  <div class="row" style="margin-top:10px"><button id="pin-btn" onclick="pinOk()">Guardar</button><button class="b2" onclick="$('m-pin').style.display='none'">Cancelar</button></div></div></div>
+<div class="modal" id="m-just"><div class="card"><h2>Guardar pedido</h2><p class="d" id="just-txt" style="margin-bottom:8px"></p>
+  <input id="just-q" placeholder="Tu nombre" style="width:100%"><textarea id="just-t" rows="3" style="width:100%;margin-top:6px"></textarea><div class="err" id="just-err"></div>
+  <div class="row" style="margin-top:10px"><button id="just-btn" onclick="guardarPedidoOk()">Guardar</button><button class="b2" onclick="$('m-just').style.display='none'">Cancelar</button></div></div></div>
+<div class="toast" id="toast"></div>
+<script>
+const SB_URL="https://lyjbuhttdikfhmufunra.supabase.co",SB_KEY="sb_publishable_9CGnUVxR36vOvPLvaToJ7A_ztI7s6yT";
+const EMAIL_EQUIPO="equipo@portalcompras.app",EMAIL_ADMIN="admin@portalcompras.app";
+const CMP_URL="https://rbakkrzxdjkpbmbcurng.supabase.co",CMP_KEY="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InJiYWtrcnp4ZGprcGJtYmN1cm5nIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODkwNzY1NzgsImV4cCI6MjEwNDY1MjU3OH0.504RZFk_kyH5POYWiNcZWdh8Nr8RTPNREMw-BtbJR2s";
+const sb=window.supabase.createClient(SB_URL,SB_KEY);let _c=null;const sbc=()=>_c||(_c=window.supabase.createClient(CMP_URL,CMP_KEY,{auth:{persistSession:false,autoRefreshToken:false,storageKey:'cmp-pisos'}}));
+const X=PISOS,$=id=>document.getElementById(id),esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const f0=n=>n==null||isNaN(n)?'—':Math.round(n).toLocaleString('es-MX'),f1=n=>n==null||isNaN(n)?'—':(Math.round(n*10)/10).toLocaleString('es-MX',{minimumFractionDigits:1,maximumFractionDigits:1}),pc=n=>n==null||!isFinite(n)?'—':Math.round(n*100)+'%';
+const fF=f=>f?f.slice(8,10)+'/'+f.slice(5,7)+'/'+f.slice(2,4):'—';
+const hoy=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');};
+function toast(t){const e=$('toast');e.textContent=t;e.style.display='block';clearTimeout(toast.t);toast.t=setTimeout(()=>e.style.display='none',3200);}
+const S={tab:'res',B:null,reps:[],ant:{},P:Object.assign({},X.PARAM),Z:new Map(),nb:new Map(),inv:null,exS:null,oc:[],rec:[],cmp:null,ped:{},zona:null,peds:[],nota:[]};
+const TABS=[['res','Resumen por sucursal'],['pro','Propuesta de pedido'],['cam','Pedidos en camino'],['cmp','Comparativo de OCs'],['car','Cargas y parámetros']];
+const SUCN=s=>s==='SANVER'?'SANVER (Tantoyuca)':String(s||'').toLowerCase().replace(/(^|\s)\S/g,x=>x.toUpperCase());
+
+async function entrar(){const pw=$('pw').value;$('pw-err').textContent='';let r=await sb.auth.signInWithPassword({email:EMAIL_EQUIPO,password:pw});if(r.error)r=await sb.auth.signInWithPassword({email:EMAIL_ADMIN,password:pw});if(r.error){$('pw-err').textContent='Contraseña incorrecta.';return;}abrir();}
+async function todo(q){let o=[];for(let i=0;i<200;i++){const{data,error}=await q().range(i*1000,i*1000+999);if(error)throw error;o=o.concat(data||[]);if(!data||data.length<1000)break;}return o;}
+async function porLotes(ids,n,fn){let o=[];const L=[];for(let i=0;i<ids.length;i+=n)L.push(ids.slice(i,i+n));const R=new Array(L.length);let k=0;await Promise.all([0,1,2,3].map(async()=>{while(k<L.length){const i=k++;R[i]=await todo(()=>fn(L[i]));}}));R.forEach(x=>o=o.concat(x));return o;}
+async function abrir(){$('lock').style.display='none';$('app').style.display='block';pintarNav();await cargar();}
+(async()=>{const{data:{session}}=await sb.auth.getSession();if(session)abrir();})();
+
+async function cargar(){
+  S.nota=[];$('cont').innerHTML='<p class="d">Leyendo base de pisos, existencias y OCs…</p>';
+  try{
+    const[a,c]=await Promise.all([sb.from('lab_carga_archivo').select('tipo,nombre,fecha_reporte,datos,cargado_por,cargado_en').eq('tipo','pisos_base').maybeSingle(),sb.from('lab_carga_config').select('valor,actualizado_por,actualizado_en').eq('id','pisos').maybeSingle()]);
+    if(a.error)throw a.error;if(c.error)throw c.error;
+    S.P=Object.assign({},X.PARAM,(c.data&&c.data.valor)||{});S.Ppor=c.data?{por:c.data.actualizado_por,en:c.data.actualizado_en}:null;
+    if(!a.data){S.B=null;S.tab='car';pintar();return;}
+    S.B=X.preparar(a.data.datos);S.Bpor={nombre:a.data.nombre,por:a.data.cargado_por,en:a.data.cargado_en};
+    const ids=S.B.cat.map(k=>k.c);
+    const[reps,peds,inv,base,meta,dia,oc,rec]=await Promise.all([leerReportes(),
+      sb.from('lab_carga_archivo').select('tipo,datos,cargado_por,cargado_en').like('tipo','pisos_ped_%').order('cargado_en',{ascending:false}).limit(40).then(r=>{if(r.error)throw r.error;return r.data||[];}),
+      porLotes(ids,150,l=>sb.from('lab_red_inv').select('clave,datos').in('clave',l).order('clave')),
+      porLotes(ids,150,l=>sb.from('lab_red').select('clave,t:datos->t').in('clave',l).order('clave')),
+      sb.from('lab_red_meta').select('datos').eq('id','inv').maybeSingle().then(r=>(r.data&&r.data.datos)||{}),
+      sb.from('detalle_diario').select('fecha').order('fecha',{ascending:false}).limit(1).then(r=>{if(r.error)throw r.error;return r.data&&r.data[0]?String(r.data[0].fecha).slice(0,10):null;}),
+      porLotes(ids,150,l=>sb.from('plan_oc_lineas').select('folio,clave,fecha_oc,proveedor,cantidad_ped,cantidad_pend,estado_oc,cerrada_en,cancelada,entrega_directa,destino,observaciones').in('clave',l).order('folio').order('clave')),
+      porLotes(ids,150,l=>sb.from('plan_recepciones_real').select('folio_rec,folio_oc,clave,fecha,cantidad').in('clave',l).order('folio_rec').order('clave').order('folio_oc'))]);
+    S.reps=reps;S.peds=peds;S.invF=meta.fecha||null;S.tInv=new Set(meta.tiendas||[]);
+    S.inv=new Map(inv.map(r=>[Number(r.clave),(r.datos&&r.datos.t)||{}]));S.nb=new Map(base.map(r=>[Number(r.clave),r.t||{}]));
+    // existencia de SANVER: corte diario del portal (unidad mínima → cajas); las claves que no vienen ahí usan la de la base
+    const ex=new Map(S.B.exi);S.diaF=dia;let nd=0;
+    if(dia){const d=await porLotes(ids.map(String),150,l=>sb.from('detalle_diario').select('id,clave,existencias,unidad').eq('fecha',dia).in('clave',l).order('id'));
+      d.forEach(r=>{const k=S.B.K.get(Number(r.clave));if(!k)return;nd++;ex.set(k.c,X.num(r.existencias)/(/^METRO|^M2/.test(X.norm(r.unidad))&&k.m?k.m:1));});}
+    S.exS=ex;S.exResto=S.B.exi.length;S.nd=nd;
+    const uni=new Map((await porLotes(ids,150,l=>sb.from('plan_unidades').select('clave,uni_compra').in('clave',l).order('clave'))).map(r=>[Number(r.clave),r.uni_compra]));
+    // entradas canceladas (RP01-24) no cuentan
+    let fuera=new Set();try{if(window.PRUEBAS&&PRUEBAS.entFuera)fuera=await PRUEBAS.entFuera(sb);}catch(e){}
+    S.oc=oc.map(o=>Object.assign(o,{uc:uni.get(Number(o.clave))}));S.rec=rec.filter(r=>!fuera.has(Number(r.folio_rec)));
+    calcular();pintar();
+  }catch(e){console.error(e);$('cont').innerHTML='<div class="aviso e">No se pudo leer la información: '+esc(e.message||e)+'</div>';}
+}
+async function leerReportes(){const out=[];S.ant={};
+  for(const p of['LAMOSA','DALTILE']){const r=await sb.from('lab_carga_archivo').select('tipo,nombre,fecha_reporte,datos,cargado_por,cargado_en').like('tipo','pisos_prov_'+p+'_%').order('fecha_reporte',{ascending:false}).limit(2);if(r.error)throw r.error;
+    const l=r.data||[];if(l[0])out.push(Object.assign({nombre:l[0].nombre,por:l[0].cargado_por,en:l[0].cargado_en},l[0].datos));if(l[1])S.ant[p]=l[1].datos;}
+  return out;}
+const cap=z=>S.P.cap&&S.P.cap[z.z]!=null?Number(S.P.cap[z.z]):z.cap;
+const nbDe=s=>c=>{const t=S.nb.get(c),x=t&&t[s];return x?x[1]:null;};
+function calcular(){
+  S.cam=X.enCamino(S.B,S.reps,S.P.fuente);const h=hoy();S.cam.forEach(o=>o.ll=X.llegada(o,S.P,h));S.Z=new Map();
+  const bo=new Map(),ar=new Map();S.cam.forEach(o=>{const q=bo.get(o.s)||bo.set(o.s,new Map()).get(o.s);q.set(o.c,(q.get(o.c)||0)+o.cj);const w=o.s+'|'+o.c;if(o.ll.f&&(!ar.has(w)||o.ll.f<ar.get(w)))ar.set(w,o.ll.f);});
+  S.B.zonas.forEach(z=>{let ex;if(z.s==='SANVER')ex=S.exS;else if(!S.tInv.has(z.s))ex=null;else{ex=new Map();S.inv.forEach((t,c)=>{if(t[z.s])ex.set(c,Number(t[z.s][0])||0);});}
+    const R=X.plan(X.zona(S.B,z.z,ex,bo.get(z.s),S.P),cap(z),nbDe(z.s),S.P);R.s=z.s;R.sinInv=!ex;
+    R.filas.forEach(r=>{r.ag=r.fc>0&&r.ex!=null?X.mas(h,Math.max(0,r.ex)/r.fc*30.4):null;r.lleg=ar.get(z.s+'|'+r.k.c)||null;
+      r.hueco=X.RESURT.includes(r.k.e)&&!(typeof r.nb==='string'&&r.nb)&&r.fc>=1&&r.ag&&X.dif(h,r.ag)<=S.P.lt*30.4&&(r.bo>0?(!r.lleg||r.ag<r.lleg):true);
+      r.alerta=!r.hueco?'':r.bo>0?(r.lleg?'Se acaba '+X.dif(r.ag,r.lleg)+' días antes de que llegue':'Se acaba y el pedido no tiene fecha'):'Se acaba y no hay pedido';});
+    S.Z.set(z.z,R);});
+  if(!S.zona||!S.Z.has(S.zona))S.zona=S.B.zonas[0].z;
+  S.cmp=X.comparar(S.B,S.oc,S.rec,S.reps);}
+function pintarNav(){$('nav').innerHTML=TABS.map(t=>'<button class="'+(S.tab===t[0]?'on':'')+'" onclick="ir(\''+t[0]+'\')">'+t[1]+'</button>').join('');}
+function ir(t){S.tab=t;pintar();}
+function pintar(){pintarNav();const a=[];
+  if(S.B){const si=[...S.Z.values()].filter(r=>r.sinInv).map(r=>SUCN(r.s));if(si.length)a.push('<div class="aviso e"><b>'+esc(si.join(', '))+' sin existencias.</b> El archivo de existencias de Mas Ferre'+(S.invF?' del '+fF(S.invF):'')+' no trae '+(si.length>1?'esas sucursales':'esa sucursal')+', así que no se calcula su propuesta.</div>');
+    const m=new Date(),u=X.ym((m.getFullYear()-2024)*12+m.getMonth()-1);if(S.B.completo<u)a.push('<div class="aviso">La venta por sucursal llega a '+S.B.completo+'. Se actualiza al subir la plantilla mensual en Admin → Ventas mensuales.</div>');
+    S.reps.forEach(r=>{if(!r.completo)a.push('<div class="aviso">El reporte de '+r.prov+' está marcado como parcial ('+r.lineas.length+' líneas). Lo que no trae se toma del seguimiento de la hoja y no se usa para decir que una OC sobra.</div>');});
+    ['LAMOSA','DALTILE'].filter(p=>!S.reps.some(r=>r.prov===p)).forEach(p=>a.push('<div class="aviso">Falta cargar el back order de '+p+' en «Cargas y parámetros». Mientras tanto se usa el seguimiento de la hoja.</div>'));}
+  $('avisos').innerHTML=S.tab==='car'?'':a.join('');({res:pRes,pro:pPro,cam:pCam,cmp:pCmp,car:pCar})[S.B?S.tab:'car']();}
+const chOc=x=>x==null?'—':'<span class="chip '+(x>1?'er':x>.85?'wa':'ok')+'">'+pc(x)+'</span>';
+
+// ── Resumen ──
+function pRes(){const L=[...S.Z.values()],V=L.filter(r=>!r.sinInv),su=f=>V.reduce((a,r)=>a+f(r),0);
+  $('cont').innerHTML='<div class="kpis"><div class="kpi"><b>'+f0(su(r=>r.exM))+' M2</b><span>Existencia ('+V.length+' sucursales)</span></div><div class="kpi"><b>'+f0(L.reduce((a,r)=>a+r.boM,0))+' M2</b><span>Pedido en camino</span></div><div class="kpi"><b>'+V.filter(r=>r.ocup>1).length+'</b><span>Sucursales arriba de su capacidad</span></div><div class="kpi"><b>'+f0(su(r=>r.proT))+'</b><span>Tarimas que se necesitan</span></div><div class="kpi"><b>'+f0(su(r=>r.cabeT))+'</b><span>De esas, las que caben</span></div><div class="kpi"><b>'+f0(su(r=>r.filas.filter(x=>x.hueco).length))+'</b><span>Claves por agotarse, sumando cada sucursal</span></div></div>'
+  +'<div class="scroll"><table><thead><tr><th>Sucursal</th><th class="n">Capacidad M2</th><th class="n">Existencia M2</th><th class="n">Ocupación hoy</th><th class="n">En camino M2</th><th class="n">Venta esperada M2</th><th class="n">Ocupación al llegar</th><th class="n">Meses de inv.</th><th class="n">Tarimas que necesita</th><th class="n">Tarimas que caben</th><th class="n">Por agotarse</th><th></th></tr></thead><tbody>'
+  +L.map(r=>{const vm=r.filas.reduce((a,x)=>a+x.fc*x.k.m,0);return'<tr><td><b>'+esc(SUCN(r.s))+'</b></td><td class="n">'+f0(r.cap)+'</td>'+(r.sinInv?'<td class="n">sin dato</td><td class="n">—</td>':'<td class="n">'+f0(r.exM)+'</td><td class="n">'+chOc(r.ocup)+'</td>')+'<td class="n">'+f0(r.boM)+'</td>'+(r.sinInv?'<td class="n">—</td><td class="n">—</td><td class="n">—</td><td class="n">—</td><td class="n">—</td><td class="n">—</td>':'<td class="n">'+f0(r.ve)+'</td><td class="n">'+chOc(r.ocupProy)+'</td><td class="n">'+f1(vm?r.exM/vm:null)+'</td><td class="n">'+f0(r.proT)+'</td><td class="n">'+f0(r.cabeT)+'</td><td class="n">'+f0(r.filas.filter(x=>x.hueco).length)+'</td>')+'<td>'+(r.sinInv?'':'<a class="lk" onclick="S.zona=\''+esc(r.z)+'\';ir(\'pro\')">Ver propuesta</a>')+'</td></tr>';}).join('')
+  +'</tbody></table></div><p class="d" style="margin-top:8px"><b>Ocupación al llegar</b> = existencia + pedidos en camino − venta esperada en '+S.P.lt+' meses, entre la capacidad. Existencia de SANVER al '+fF(S.diaF)+' y de Mas Ferre al '+fF(S.invF)+'. Venta cerrada hasta '+S.B.completo+'.</p>';}
+
+// ── Propuesta ──
+const pedDe=(z,r)=>{const o=S.ped[z];return o&&o[r.k.c]!=null?o[r.k.c]:r.pro;};
+function filasPro(R){const q=X.norm(($('p-q')||{}).value||''),v=($('p-v')||{}).value||'PED',p=($('p-p')||{}).value||'';
+  return R.filas.filter(r=>(!p||r.k.p===p)&&(!q||String(r.k.c).includes(q)||X.norm(r.k.n).includes(q))&&(v==='TODAS'?(r.fc>0||r.ex||r.bo):v==='AGO'?r.hueco:v==='BLO'?r.nec>0&&r.motivo:(r.pro>0||pedDe(R.z,r)>0))).sort((a,b)=>(b.pro>0)-(a.pro>0)||(a.dias==null?1e9:a.dias)-(b.dias==null?1e9:b.dias));}
+function proy(R){let t=0,m=0,kg=0,sk=0;R.filas.forEach(r=>{const q=pedDe(R.z,r);if(!q)return;t+=q;m+=q*r.k.t*r.k.m;if(r.k.kg)kg+=q*r.k.kg;else sk++;});return{t,m,kg,sk,oc:R.cap?(R.cap-R.libre+m)/R.cap:null};}
+function pPro(){const R=S.Z.get(S.zona);
+  $('cont').innerHTML='<div class="card"><div class="row"><select id="p-z" onchange="S.zona=this.value;pPro()">'+S.B.zonas.map(z=>'<option value="'+esc(z.z)+'"'+(z.z===S.zona?' selected':'')+'>'+esc(SUCN(z.s))+'</option>').join('')+'</select><select id="p-v" onchange="tPro()"><option value="PED">Claves por pedir</option><option value="AGO">Por agotarse</option><option value="BLO">Bloqueadas o no resurtibles que la hoja sugeriría</option><option value="TODAS">Todas con venta, existencia o pedido</option></select><select id="p-p" onchange="tPro()"><option value="">LAMOSA y DALTILE</option><option>LAMOSA</option><option>DALTILE</option></select><input id="p-q" placeholder="Clave o descripción" oninput="tPro()"><button class="b2" onclick="excelPro()">Descargar Excel</button><button onclick="guardarPedido()"'+(R.sinInv?' disabled':'')+'>Guardar pedido</button></div></div><div id="p-k"></div>'
+  +(R.sinInv?'<div class="aviso e">No hay existencias de esta sucursal: la propuesta no se calcula.</div>':'')+'<div class="scroll"><table id="p-t"></table></div><p class="d" style="margin-top:8px"><b>Necesita</b> es la cantidad de la hoja, en tarimas completas. <b>Cabe</b> reparte el espacio libre empezando por lo que se agota primero. El pedido se puede cambiar; si la sucursal pasa de '+S.P.aviso+'% se avisa y se pide justificación, no se bloquea.</p><div id="p-h"></div>';
+  kPro();tPro();hPro();}
+function kPro(){const R=S.Z.get(S.zona),p=proy(R);if(R.sinInv){$('p-k').innerHTML='';return;}
+  $('p-k').innerHTML='<div class="kpis"><div class="kpi"><b>'+f0(R.cap)+' M2</b><span>Capacidad</span></div><div class="kpi"><b>'+pc(R.ocup)+'</b><span>Ocupación hoy</span></div><div class="kpi"><b>'+f0(R.boM)+' M2</b><span>En camino</span></div><div class="kpi"><b>'+f0(Math.max(0,R.libre))+' M2</b><span>Espacio libre al llegar</span></div><div class="kpi"><b>'+f0(p.t)+' tarimas</b><span>Pedido · '+f0(p.m)+' M2 · '+f1(p.kg/1000)+' t'+(p.sk?' ('+p.sk+' claves sin peso)':'')+'</span></div><div class="kpi"><b>'+chOc(p.oc)+'</b><span>Ocupación al llegar con este pedido</span></div></div>'
+   +(p.t&&p.oc*100>S.P.aviso?'<div class="aviso"><b>Con este pedido la sucursal queda en '+pc(p.oc)+' de su capacidad.</b> Puedes guardarlo, pero se pedirá la justificación.</div>':'');}
+function tPro(){const R=S.Z.get(S.zona),L=filasPro(R);if(R.sinInv){$('p-t').innerHTML='';return;}
+  $('p-t').innerHTML='<thead><tr><th>Clave</th><th>Descripción</th><th>Prov.</th><th>ABC</th><th>Estatus</th><th class="n">Base</th><th class="n">Venta 4m</th><th class="n">Pronóstico</th><th class="n">Existencia</th><th class="n">En camino</th><th class="n">Se acaba en</th><th class="n">Necesita</th><th class="n">Cabe</th><th class="n">Pedido</th><th class="n">M2</th><th>Aviso</th></tr></thead><tbody>'
+  +L.slice(0,400).map(r=>{const q=pedDe(R.z,r);return'<tr><td>'+r.k.c+'</td><td class="ds" title="'+esc(r.k.n)+'">'+esc(r.k.n)+'</td><td>'+esc(r.k.p)+'</td><td>'+esc(r.abc||'—')+'</td><td>'+esc(r.k.e)+'</td><td class="n">'+esc(r.nb==null?'—':r.nb)+'</td><td class="n">'+f1(r.u4)+'</td><td class="n">'+f1(r.fc)+'</td><td class="n">'+f0(r.ex)+'</td><td class="n">'+f0(r.bo)+'</td><td class="n">'+(r.dias==null?'—':f0(Math.max(0,r.dias))+' días')+'</td><td class="n">'+f0(r.motivo?r.nec:r.pro)+'</td><td class="n">'+f0(r.cabe)+'</td><td class="n"><input type="number" min="0" step="1" value="'+q+'" aria-label="Pedido de '+r.k.c+'" onchange="setPed('+r.k.c+',this)"></td><td class="n">'+f0(q*r.k.t*r.k.m)+'</td><td>'+(r.motivo?'<span class="chip gr">'+esc(r.motivo)+'</span> ':'')+(r.alerta?'<span class="chip er">'+esc(r.alerta)+'</span> ':'')+(r.pro>r.cabe?'<span class="chip wa">No cabe completo</span>':'')+'</td></tr>';}).join('')+'</tbody>'+(L.length?'':'<tbody><tr><td colspan="16">No hay claves con este filtro.</td></tr></tbody>');}
+function setPed(c,el){const n=Math.max(0,Math.round(Number(el.value)||0));el.value=n;(S.ped[S.zona]=S.ped[S.zona]||{})[c]=n;const r=S.Z.get(S.zona).filas.find(x=>x.k.c===c);el.closest('td').nextElementSibling.textContent=f0(n*r.k.t*r.k.m);kPro();}
+const usuario=()=>{try{return(window.self!==window.top?window.parent.sessionStorage.getItem('pc_usuario'):'')||'';}catch(e){return'';}};
+function guardarPedido(){const R=S.Z.get(S.zona),p=proy(R);if(!p.t){toast('El pedido está vacío.');return;}const ex=p.oc*100>S.P.aviso;
+  $('just-txt').innerHTML='<b>'+esc(SUCN(R.s))+'</b>: '+f0(p.t)+' tarimas, '+f0(p.m)+' M2. '+(ex?'Quedaría en <b>'+pc(p.oc)+'</b> de su capacidad, por eso hace falta la justificación.':'Quedaría en '+pc(p.oc)+' de su capacidad.');
+  $('just-t').placeholder=ex?'Justificación (obligatoria)':'Comentario (opcional)';$('just-t').value='';$('just-q').value=$('just-q').value||usuario();$('just-err').textContent='';$('just-btn').dataset.ex=ex?'1':'';$('m-just').style.display='flex';}
+async function guardarPedidoOk(){const R=S.Z.get(S.zona),p=proy(R),t=$('just-t').value.trim(),q=$('just-q').value.trim();
+  if(!q){$('just-err').textContent='Escribe tu nombre.';return;}if($('just-btn').dataset.ex&&t.length<10){$('just-err').textContent='Escribe la justificación (al menos 10 letras).';return;}
+  $('just-btn').disabled=true;const en=new Date().toISOString();
+  const d={zona:R.z,s:R.s,cap:R.cap,ocup:R.ocup,ocupPed:p.oc,tarimas:p.t,m2:Math.round(p.m),just:t,lineas:R.filas.map(r=>[r.k.c,pedDe(R.z,r),r.nec,r.cabe,r.ex,Math.round(r.bo)]).filter(x=>x[1]>0)};
+  const r=await sb.from('lab_carga_archivo').insert({tipo:'pisos_ped_'+R.s.replace(/\s/g,'_')+'_'+en.replace(/\D/g,'').slice(0,17),nombre:'Pedido de pisos '+R.s,fecha_reporte:hoy(),filas:d.lineas.length,datos:d,cargado_por:q,cargado_en:en});
+  $('just-btn').disabled=false;if(r.error){$('just-err').textContent='No se guardó: '+r.error.message;return;}
+  S.peds.unshift({datos:d,cargado_por:q,cargado_en:en});$('m-just').style.display='none';toast('Pedido guardado.');hPro();}
+function hPro(){const L=S.peds.filter(p=>p.datos.zona===S.zona).slice(0,8);$('p-h').innerHTML=L.length?'<div class="card" style="margin-top:12px"><h2>Pedidos guardados</h2><table><thead><tr><th>Fecha</th><th>Por</th><th class="n">Tarimas</th><th class="n">M2</th><th class="n">Ocupación</th><th>Justificación</th></tr></thead><tbody>'+L.map(p=>'<tr><td>'+esc(new Date(p.cargado_en).toLocaleString('es-MX',{dateStyle:'short',timeStyle:'short'}))+'</td><td>'+esc(p.cargado_por)+'</td><td class="n">'+f0(p.datos.tarimas)+'</td><td class="n">'+f0(p.datos.m2)+'</td><td class="n">'+pc(p.datos.ocupPed)+'</td><td style="white-space:normal">'+esc(p.datos.just||'—')+'</td></tr>').join('')+'</tbody></table></div>':'';}
+function bajar(nombre,hojas){const wb=XLSX.utils.book_new();hojas.forEach(([n,a])=>{const ws=XLSX.utils.aoa_to_sheet(a);ws['!cols']=a[0].map((h,i)=>({wch:i===1?46:Math.max(10,Math.min(30,String(h).length+2))}));XLSX.utils.book_append_sheet(wb,ws,n);});XLSX.writeFile(wb,nombre);}
+function excelPro(){const Z=S.B.zonas.map(z=>S.Z.get(z.z)).filter(r=>!r.sinInv),h=['Clave','Descripción','Proveedor','Clave proveedor','M2 por tarima'],m=[h.concat(Z.map(r=>SUCN(r.s)),['Total tarimas','Total M2'])];
+  S.B.cat.forEach((k,i)=>{const q=Z.map(r=>pedDe(r.z,r.filas[i])),t=q.reduce((a,b)=>a+b,0);if(t)m.push([k.c,k.n,k.p,k.cp,Math.round(k.m*k.t*100)/100].concat(q.map(x=>x||''),[t,Math.round(t*k.m*k.t*100)/100]));});
+  const d=[['Sucursal','Clave','Descripción','Proveedor','Estatus','ABC','Número base','Pronóstico (cajas/mes)','Seguridad (cajas)','Existencia (cajas)','En camino (cajas)','Necesita (tarimas)','Cabe (tarimas)','Pedido (tarimas)','Pedido (cajas)','Pedido (M2)','Se acaba','Próxima llegada','Aviso']];
+  Z.forEach(r=>r.filas.forEach(x=>{const q=pedDe(r.z,x);if(q||x.nec||x.hueco)d.push([SUCN(r.s),x.k.c,x.k.n,x.k.p,x.k.e,x.abc||'',x.nb==null?'':x.nb,Math.round(x.fc*10)/10,x.ss,x.ex,Math.round(x.bo*10)/10,x.nec,x.cabe,q,q*x.k.t,Math.round(q*x.k.t*x.k.m*100)/100,x.ag||'',x.lleg||'',[x.motivo,x.alerta].filter(Boolean).join('. ')]);}));
+  bajar('Propuesta_pisos_'+hoy()+'.xlsx',[['Pedido por sucursal',m],['Detalle',d]]);}
+
+// ── Pedidos en camino ──
+function pCam(){const L=S.cam,et={};L.forEach(o=>et[o.et]=(et[o.et]||0)+o.m2);
+  $('cont').innerHTML='<div class="kpis">'+Object.keys(X.ETAPAS).filter(k=>et[k]).map(k=>'<div class="kpi"><b>'+f0(et[k])+' M2</b><span>'+X.ETAPAS[k]+'</span></div>').join('')+'</div>'+camb()
+  +'<div class="card"><div class="row"><select id="c-s" onchange="tCam()"><option value="">Todas las sucursales</option>'+S.B.zonas.map(z=>'<option value="'+z.s+'">'+esc(SUCN(z.s))+'</option>').join('')+'</select><select id="c-e" onchange="tCam()"><option value="">Todas las etapas</option>'+Object.keys(X.ETAPAS).map(k=>'<option value="'+k+'">'+X.ETAPAS[k]+'</option>').join('')+'</select><select id="c-p" onchange="tCam()"><option value="">LAMOSA y DALTILE</option><option>LAMOSA</option><option>DALTILE</option></select><input id="c-q" placeholder="OC, clave o descripción" oninput="tCam()"><button class="b2" onclick="excelCam()">Descargar Excel</button></div></div><div class="scroll"><table id="c-t"></table></div><p class="d" style="margin-top:8px">La llegada se estima con la fecha del proveedor cuando la trae: entrega + '+S.P.traslado+' días o producción + '+S.P.produccion+' días. Sin fecha, se usa la del pedido + '+S.P.lt+' meses; si ya venció, queda «sin fecha».</p>';tCam();}
+function camb(){const o=[];S.reps.forEach(R=>{const a=S.ant[R.prov];if(!a)return;const f=L=>{const m=new Map();L.forEach(x=>{const q=x.ped+'|'+x.cp+'|'+x.dest;const y=m.get(q)||{c:0,m:0};y.c+=x.conf||0;y.m+=x.m2;m.set(q,y);});return m;},A=f(a.lineas),N=f(R.lineas);let nu=0,sa=0,mc=0,me=0;N.forEach((y,q)=>{const x=A.get(q);if(!x)nu++;else if(y.c>x.c+.01)mc++;else if(y.c<x.c-.01||y.m<x.m-.01)me++;});A.forEach((y,q)=>{if(!N.has(q))sa++;});
+    o.push('<b>'+R.prov+'</b>, del '+fF(a.fecha)+' al '+fF(R.fecha)+': '+nu+' líneas nuevas, '+sa+' ya no aparecen (surtidas o canceladas), '+mc+' con más material confirmado y '+me+' con menos.');});return o.length?'<div class="card d">'+o.join('<br>')+'</div>':'';}
+const fCam=()=>{const s=$('c-s').value,e=$('c-e').value,p=$('c-p').value,q=X.norm($('c-q').value);return S.cam.filter(o=>(!s||o.s===s)&&(!e||o.et===e)&&(!p||o.p===p)&&(!q||String(o.oc).includes(q)||String(o.c).includes(q)||X.norm(o.n).includes(q))).sort((a,b)=>(a.ll.f||'9')<(b.ll.f||'9')?-1:1);};
+function tCam(){const L=fCam();$('c-t').innerHTML='<thead><tr><th>OC</th><th>Proveedor</th><th>Clave</th><th>Descripción</th><th>Sucursal</th><th>Pedido el</th><th class="n">M2</th><th class="n">Cajas</th><th class="n">Confirmado M2</th><th>Etapa</th><th>Llegada estimada</th><th>Fuente</th></tr></thead><tbody>'+L.slice(0,600).map(o=>'<tr><td>'+(o.oc||'—')+'</td><td>'+o.p+'</td><td>'+o.c+'</td><td class="ds" title="'+esc(o.n)+'">'+esc(o.n)+'</td><td>'+esc(SUCN(o.s))+'</td><td>'+fF(o.fp)+'</td><td class="n">'+f1(o.m2)+'</td><td class="n">'+f0(o.cj)+'</td><td class="n">'+(o.conf==null?'—':f1(o.conf))+'</td><td><span class="chip '+({EMBARCADA:'ok',ENTREGA:'ok',CONFIRMADA:'ok',BLOQUEADA:'er',ESPERA:'gr'}[o.et]||'wa')+'">'+X.ETAPAS[o.et]+'</span></td><td title="'+esc(o.ll.por)+'">'+(o.ll.f?fF(o.ll.f)+(o.ll.firme?'':' (estimada)'):'<span class="chip er">Sin fecha</span>')+'</td><td>'+(o.src==='HOJA'?'Seguimiento de la hoja':'Reporte del proveedor')+'</td></tr>').join('')+'</tbody>'+(L.length?'':'<tbody><tr><td colspan="12">No hay pedidos con este filtro.</td></tr></tbody>');}
+function excelCam(){bajar('Pedidos_en_camino_pisos_'+hoy()+'.xlsx',[['En camino',[['OC','Proveedor','Pedido proveedor','Clave','Descripción','Sucursal','Fecha pedido','M2','Cajas','Confirmado M2','Etapa','Entrega proveedor','Producción','Transporte','Lote','Llegada estimada','Cómo se estimó','Fuente']].concat(fCam().map(o=>[o.oc,o.p,o.ped||'',o.c,o.n,SUCN(o.s),o.fp||'',o.m2,Math.round(o.cj*10)/10,o.conf==null?'':o.conf,X.ETAPAS[o.et],o.fent||'',o.fprod||'',o.tr||'',o.lote||'',o.ll.f||'',o.ll.por,o.src]))]]);}
+
+// ── Comparativo ──
+function pCmp(){const n={},m={};S.cmp.forEach(r=>{n[r.cat]=(n[r.cat]||0)+1;m[r.cat]=(m[r.cat]||0)+(r.m2||r.mP||0);});S.cat=S.cat||'';
+  const ed=S.cmp.filter(r=>r.ed),ok=ed.filter(r=>r.ed==='OK').length,ti=ed.filter(r=>r.ed==='TIPO').length,su=ed.filter(r=>r.ed==='SUC').length;
+  $('cont').innerHTML='<div class="card d"><b>Entregas directas y sucursal.</b> De '+f0(ed.length)+' líneas que se pueden comprobar con el proveedor o el seguimiento, '+f0(ok)+' tienen la sucursal correcta en el sistema, '+f0(su)+' van a otra tienda y '+f0(ti)+' están mal clasificadas (el sistema dice CEDI y van a tienda, o al revés). <a class="lk" onclick="S.cat=\'ED\';pCmp()">Ver esas líneas</a></div><div class="kpis"><button class="kpi '+(S.cat===''?'on':'')+'" onclick="S.cat=\'\';pCmp()"><b>'+f0(S.cmp.length)+'</b><span>Todas las líneas</span></button>'
+  +Object.keys(X.CAT).filter(k=>n[k]).map(k=>'<button class="kpi '+(S.cat===k?'on':'')+'" onclick="S.cat=\''+k+'\';pCmp()"><b>'+f0(n[k])+'</b><span>'+X.CAT[k][0]+'<br>'+f0(m[k])+' M2</span></button>').join('')+'</div>'
+  +'<div class="card"><div class="row"><select id="k-s" onchange="tCmp()"><option value="">Todas las sucursales</option>'+S.B.zonas.map(z=>'<option value="'+z.s+'">'+esc(SUCN(z.s))+'</option>').join('')+'</select><select id="k-p" onchange="tCmp()"><option value="">Todos los proveedores</option>'+[...new Set(S.cmp.map(r=>r.p))].sort().map(p=>'<option>'+esc(p)+'</option>').join('')+'</select><input id="k-q" placeholder="OC, clave o descripción" oninput="tCmp()"><button class="b2" onclick="excelCmp()">Descargar Excel</button><span class="d" id="k-n"></span></div></div><div class="scroll"><table id="k-t"></table></div><p class="d" style="margin-top:8px">El comparativo no cambia nada en el sistema: es la lista para depurar.</p>';tCmp();}
+const fCmp=()=>{const s=$('k-s').value,p=$('k-p').value,q=X.norm($('k-q').value);return S.cmp.filter(r=>(!S.cat||(S.cat==='ED'?r.ed==='SUC'||r.ed==='TIPO':r.cat===S.cat))&&(!s||r.sS===s||r.sR===s)&&(!p||r.p===p)&&(!q||String(r.oc).includes(q)||String(r.c).includes(q)||X.norm(r.n).includes(q))).sort((a,b)=>(a.fo||'')<(b.fo||'')?-1:1);};
+const HJ={PEN:'Pendiente',REC:'Recibido',CAN:'Cancelado'};
+function tCmp(){const L=fCmp(),h=hoy();$('k-n').textContent=f0(L.length)+' líneas'+(L.length>500?' (se muestran 500; el Excel trae todas)':'');
+  $('k-t').innerHTML='<thead><tr><th>OC</th><th>Fecha</th><th class="n">Días</th><th>Proveedor</th><th>Clave</th><th>Descripción</th><th>Destino en el sistema</th><th>A dónde va realmente</th><th class="n">Pendiente sistema M2</th><th class="n">Proveedor M2</th><th>Seguimiento</th><th>Entrada real</th><th>Resultado</th><th>Qué hacer</th></tr></thead><tbody>'+L.slice(0,500).map(r=>'<tr><td>'+r.oc+'</td><td>'+fF(r.fo)+'</td><td class="n">'+(r.fo?X.dif(r.fo,h):'—')+'</td><td>'+esc(r.p)+'</td><td>'+r.c+'</td><td class="ds" title="'+esc(r.n)+'">'+esc(r.n)+'</td><td>'+(r.sS==null?'—':esc(SUCN(r.sS)))+'</td><td>'+(r.sR==null?'—':esc(SUCN(r.sR)))+(r.ed==='SUC'||r.ed==='TIPO'?' <span class="chip er">distinto</span>':'')+'</td><td class="n">'+f1(r.m2)+'</td><td class="n">'+f1(r.mP)+'</td><td>'+(HJ[r.h]||'—')+'</td><td>'+(r.fR?fF(r.fR):'—')+'</td><td><span class="chip '+(r.cat==='COINCIDE'?'ok':['RECIBIDA','CANCELADA','PARCIAL','POR_VALIDAR'].includes(r.cat)?'wa':'er')+'">'+X.CAT[r.cat][0]+'</span></td><td>'+X.CAT[r.cat][1]+'</td></tr>').join('')+'</tbody>'+(L.length?'':'<tbody><tr><td colspan="14">No hay líneas con este filtro.</td></tr></tbody>');}
+function excelCmp(){bajar('Comparativo_OCs_pisos_'+hoy()+'.xlsx',[['Comparativo',[['OC','Descripción','Clave','Fecha OC','Proveedor','Destino en el sistema','A dónde va realmente','Entrega directa','Pendiente sistema M2','Proveedor M2','Seguimiento','Última entrada','Resultado','Qué hacer','Observaciones de la OC']].concat(fCmp().map(r=>[r.oc,r.n,r.c,r.fo||'',r.p,r.sS||'',r.sR||'',{OK:'Correcta',SUC:'Va a otra tienda',TIPO:'Mal clasificada'}[r.ed]||'Sin comprobar',Math.round(r.m2*100)/100,r.mP==null?'':Math.round(r.mP*100)/100,HJ[r.h]||'',r.fR||'',X.CAT[r.cat][0],X.CAT[r.cat][1],r.obs]))]]);}
+
+// ── Cargas y parámetros ──
+function pCar(){const P=S.P;
+  $('cont').innerHTML='<div class="card"><h2>1. Back order del proveedor</h2><p class="d" style="margin-bottom:8px">Sube el Excel tal como lo manda LAMOSA o se descarga de DALTILE. Se reconoce solo y se revisa antes de guardar.</p><div class="row"><input type="file" id="f-prov" accept=".xlsx,.xls,.csv" onchange="revProv()"'+(S.B?'':' disabled')+'></div>'+(S.B?'':'<p class="err">Primero carga la base de pisos.</p>')+'<div id="r-prov" style="margin-top:10px"></div><p class="d">'+(S.reps.map(r=>'<b>'+r.prov+'</b>: '+esc(r.nombre)+', corte '+fF(r.fecha)+', '+r.lineas.length+' líneas'+(r.completo?'':' (parcial)')+'. Cargó '+esc(r.por||'—')+'.').join('<br>')||'Todavía no hay reportes cargados.')+'</p></div>'
+  +'<div class="card"><h2>2. Base de pisos</h2><p class="d" style="margin-bottom:8px">Embalajes, claves de proveedor, capacidades, venta mensual por sucursal y seguimiento de la hoja. Se carga una vez; para cambiar claves o embalajes, descárgala, corrígela y vuelve a subirla.</p><div class="row"><input type="file" id="f-base" accept=".xlsx" onchange="revBase()">'+(S.B?'<button class="b2" onclick="excelBase()">Descargar base actual</button>':'')+'</div><div id="r-base" style="margin-top:10px"></div><p class="d">'+(S.B?esc(S.Bpor.nombre)+': '+S.B.cat.length+' claves, venta hasta '+S.B.completo+'. Cargó '+esc(S.Bpor.por||'—')+'.':'Aún no está cargada.')+'</p></div>'
+  +(S.B?'<div class="card"><h2>3. Parámetros</h2><div class="row" style="align-items:flex-end;margin-bottom:12px">'+[['lt','Meses de entrega',.5],['rp','Meses de cobertura extra',.5],['z','Factor de seguridad (2.05 = 98%)',.05],['traslado','Días de la entrega a la sucursal',1],['produccion','Días de producción a la sucursal',1],['aviso','Avisar al pasar de (%)',5]].map(x=>'<label class="d">'+x[1]+'<br><input type="number" step="'+x[2]+'" min="0" id="v-'+x[0]+'" value="'+P[x[0]]+'" style="width:120px"></label>').join('')+'<label class="d">Pedido en camino que cuenta<br><select id="v-fuente">'+[['MIXTO','Proveedor + seguimiento que falte'],['PROVEEDOR','Solo reporte del proveedor'],['HOJA','Solo seguimiento de la hoja']].map(o=>'<option value="'+o[0]+'"'+(P.fuente===o[0]?' selected':'')+'>'+o[1]+'</option>').join('')+'</select></label></div><h2>Capacidad por sucursal (M2, solo piso)</h2><div class="row">'+S.B.zonas.map((z,i)=>'<label class="d">'+esc(SUCN(z.s))+'<br><input type="number" min="0" step="10" id="cap-'+i+'" value="'+cap(z)+'" style="width:120px"></label>').join('')+'</div><div class="row" style="margin-top:12px"><button onclick="pedirPin()">Guardar parámetros (PIN)</button><span class="d">'+(S.Ppor?'Últimos guardados por '+esc(S.Ppor.por)+' el '+fF(String(S.Ppor.en).slice(0,10))+'.':'Se usan los de la hoja.')+' Solo el Jefe o el Gerente de Compras.</span></div></div>':'');}
+async function libro(f){return XLSX.read(await f.arrayBuffer(),{type:'array'});}
+const aoa=ws=>XLSX.utils.sheet_to_json(ws,{header:1,raw:true,defval:''});
+async function revProv(){const f=$('f-prov').files[0];if(!f)return;$('r-prov').innerHTML='<p class="d">Leyendo…</p>';S.nue=null;
+  try{const wb=await libro(f);let R=null,er=null;for(const n of wb.SheetNames){try{R=X.leerProveedor(aoa(wb.Sheets[n]),S.B);break;}catch(e){er=er||e;}}if(!R)throw er;
+    S.nue=R;R.nombre=f.name;const t=R.lineas.reduce((a,o)=>a+o.m2,0),cf=R.lineas.filter(o=>o.conf>0||o.fprod||o.ent||o.tr).length;
+    const ocs=new Set(R.lineas.map(o=>o.oc)),pp=S.B.seg.filter(x=>x[5]==='PEN'&&x[0]===R.prov[0]),fal=pp.filter(x=>!ocs.has(x[1])).length,parcial=pp.length>0&&fal/pp.length>.4;
+    $('r-prov').innerHTML='<div class="aviso" style="background:#eef3fc;border-color:#c9d4f0;color:var(--tx)"><b>'+R.prov+'</b>: '+R.lineas.length+' líneas, '+f0(t)+' M2, '+ocs.size+' OCs. '+cf+' ya tienen material confirmado, producción, entrega o transporte.'+(parcial?'<br><b>Parece un reporte parcial:</b> el seguimiento tiene '+pp.length+' líneas pendientes de '+R.prov+' y '+fal+' son de OCs que no vienen aquí.':'')+'</div>'
+     +(R.sin.length?'<p class="err">'+R.sin.length+' líneas no se pudieron ligar por completo:</p><div class="scroll" style="max-height:200px;margin:6px 0"><table><thead><tr><th>Fila</th><th>Clave proveedor</th><th>Descripción</th><th>Destino</th><th>OC</th><th>Motivo</th></tr></thead><tbody>'+R.sin.map(s=>'<tr><td>'+s.fila+'</td><td>'+esc(s.cp)+'</td><td>'+esc(s.n)+'</td><td>'+esc(s.dest)+'</td><td>'+esc(s.oc)+'</td><td>'+esc(s.por)+'</td></tr>').join('')+'</tbody></table></div>':'<p class="d">Todas las líneas se ligaron con su clave, su OC y su sucursal.</p>')
+     +'<div class="row" style="margin-top:8px"><label class="d">Fecha del reporte <input type="date" id="pv-f" value="'+(R.fecha||hoy())+'"></label><label class="d"><input type="checkbox" id="pv-c"'+(parcial?'':' checked')+'> Trae todos los pedidos pendientes</label><input id="pv-q" placeholder="Tu nombre" value="'+esc(usuario())+'"><button id="pv-b" onclick="okProv()">Guardar reporte</button></div><div class="err" id="pv-e"></div>';
+  }catch(e){$('r-prov').innerHTML='<p class="err">'+esc(e.message||e)+'</p>';}}
+async function okProv(){const R=S.nue,q=$('pv-q').value.trim(),fe=$('pv-f').value;if(!q||!fe){$('pv-e').textContent='Falta tu nombre o la fecha del reporte.';return;}$('pv-b').disabled=true;
+  const r=await sb.from('lab_carga_archivo').upsert({tipo:'pisos_prov_'+R.prov+'_'+fe,nombre:R.nombre,fecha_reporte:fe,filas:R.lineas.length,datos:{prov:R.prov,fecha:fe,completo:$('pv-c').checked,lineas:R.lineas},cargado_por:q,cargado_en:new Date().toISOString()},{onConflict:'tipo'});
+  if(r.error){$('pv-b').disabled=false;$('pv-e').textContent='No se guardó: '+r.error.message;return;}
+  try{S.reps=await leerReportes();calcular();toast('Reporte de '+R.prov+' guardado.');pintar();}catch(e){$('pv-e').textContent='Se guardó, pero no se pudo volver a leer: '+(e.message||e);}}
+async function revBase(){const f=$('f-base').files[0];if(!f)return;$('r-base').innerHTML='<p class="d">Leyendo…</p>';
+  try{const wb=await libro(f),A={};wb.SheetNames.forEach(n=>A[X.norm(n)]=aoa(wb.Sheets[n]));const r=X.leerBase(A),B=r.base;S.nB={B,nombre:f.name};
+    const se=B.cat.filter(k=>X.RESURT.includes(k.e)&&!(k.m>0&&k.t>0)).length;
+    $('r-base').innerHTML='<div class="aviso" style="background:#eef3fc;border-color:#c9d4f0;color:var(--tx)">'+B.cat.length+' claves, '+B.zonas.length+' sucursales, venta hasta '+B.completo+', '+f0(B.seg.length)+' líneas de seguimiento.'+(se?' '+se+' claves resurtibles sin embalaje.':'')+(r.notas.length?'<br>'+esc(r.notas.slice(0,8).join('. ')):'')+'</div><div class="row"><input id="ba-q" placeholder="Tu nombre" value="'+esc(usuario())+'"><button id="ba-b" onclick="okBase()">Guardar base</button></div><div class="err" id="ba-e"></div>';
+  }catch(e){$('r-base').innerHTML='<p class="err">'+esc(e.message||e)+'</p>';}}
+async function okBase(){const q=$('ba-q').value.trim();if(!q){$('ba-e').textContent='Escribe tu nombre.';return;}$('ba-b').disabled=true;const B=S.nB.B;
+  const r=await sb.from('lab_carga_archivo').upsert({tipo:'pisos_base',nombre:S.nB.nombre,fecha_reporte:hoy(),filas:B.cat.length,datos:X.empacar(B),cargado_por:q,cargado_en:new Date().toISOString()},{onConflict:'tipo'});
+  if(r.error){$('ba-b').disabled=false;$('ba-e').textContent='No se guardó: '+r.error.message;return;}toast('Base de pisos guardada.');await cargar();}
+function excelBase(){const B=S.B,su=B.zonas.map(z=>z.s),n=X.mi(B.completo)+1,ms=[...Array(n)].map((_,i)=>X.ym(i)),v=[['ZONA','CLAVE'].concat(ms)];
+  Object.keys(B.ven).forEach(z=>Object.keys(B.ven[z]).forEach(c=>{const a=new Array(n).fill('');const l=B.ven[z][c];for(let i=0;i<l.length;i+=2)a[l[i]]=l[i+1];v.push([z,Number(c)].concat(a));}));
+  bajar('Base_pisos.xlsx',[['SUCURSALES',[['ZONA','SUCURSAL','CAPACIDAD M2','DESTINATARIO LAMOSA','NOMBRE DALTILE']].concat(B.zonas.map(z=>[z.z,z.s,z.cap,z.lam.join(', '),z.dal.join(', ')]))],
+   ['CATALOGO',[['CLAVE','DESCRIPCION','PROVEEDOR','CLAVE PROVEEDOR','FORMATO','M2 POR CAJA','CAJAS POR TARIMA','KG POR TARIMA','ESTATUS COMPRA','SUMAR VENTA DE ANTERIOR','CLAVE ANTERIOR'].concat(su.map(s=>'ABC '+s))].concat(B.cat.map(k=>[k.c,k.n,k.p,k.cp,k.f,k.m,k.t,k.kg||'',k.e,k.ant?'SI':'',k.ant||''].concat(su.map(s=>k.abc[s]||''))))],['VENTAS',v],
+   ['SEGUIMIENTO',[['PROVEEDOR','OC','CLAVE','SUCURSAL','M2','ESTADO','FECHA PEDIDO','FECHA RECIBO','FACTURA']].concat(B.seg.map(x=>[x[0]==='D'?'DALTILE':'LAMOSA',x[1],x[2],x[3],x[4],{PEN:'PENDIENTE',REC:'RECIBIDO',CAN:'CANCELADO'}[x[5]],x[6]||'',x[7]||'',x[8]]))],['EXISTENCIA SANVER',[['CLAVE','CAJAS']].concat(B.exi)]]);}
+function leerPar(){const o={cap:{}};['lt','rp','z','traslado','produccion','aviso'].forEach(k=>o[k]=Number($('v-'+k).value));o.fuente=$('v-fuente').value;S.B.zonas.forEach((z,i)=>o.cap[z.z]=Number($('cap-'+i).value));return o;}
+async function pedirPin(){const o=leerPar();if(!(o.lt>0&&o.lt<=6&&o.rp>=0&&o.rp<=6&&o.z>=0&&o.z<=4&&o.traslado>=0&&o.produccion>=0&&o.aviso>0)||Object.values(o.cap).some(x=>!(x>0))){toast('Revisa los parámetros: hay valores vacíos o fuera de rango.');return;}
+  S.nP=o;const ch=[];['lt','rp','z','traslado','produccion','aviso','fuente'].forEach(k=>{if(o[k]!==S.P[k])ch.push(k==='fuente'?'fuente del pedido en camino':{lt:'meses de entrega',rp:'cobertura',z:'seguridad',traslado:'días de traslado',produccion:'días de producción',aviso:'aviso'}[k]+' '+S.P[k]+' → '+o[k]);});S.B.zonas.forEach(z=>{if(o.cap[z.z]!==cap(z))ch.push(SUCN(z.s)+' '+f0(cap(z))+' → '+f0(o.cap[z.z])+' M2');});
+  if(!ch.length){toast('No hay cambios que guardar.');return;}S.nCh=ch;let us=[];try{const{data}=await sbc().from('cmp_usuarios').select('id,nombre,rol,puesto,activo').order('nombre');us=(data||[]).filter(u=>u.activo!==false&&/JEFE|GERENTE/i.test(u.puesto||'')&&!/COSTO/i.test(u.puesto||''));}catch(e){}
+  if(!us.length){toast('No encontré usuarios Jefe o Gerente de Compras con PIN.');return;}
+  $('pin-txt').textContent='Cambia: '+ch.join('; ')+'.';$('pin-u').innerHTML='<option value="">— Quién autoriza —</option>'+us.map(u=>'<option value="'+u.id+'" data-n="'+esc(u.nombre)+'">'+esc(u.nombre)+' · '+esc(u.puesto)+'</option>').join('');$('pin-p').value='';$('pin-err').textContent='';$('m-pin').style.display='flex';}
+async function pinOk(){const id=Number($('pin-u').value),p=$('pin-p').value;if(!id||!p){$('pin-err').textContent='Elige quién autoriza y escribe el PIN.';return;}$('pin-btn').disabled=true;
+  try{const v=await sbc().rpc('cmp_verificar_pin',{p_usuario_id:id,p_pin:p});if(v.error)throw v.error;if(!v.data){$('pin-err').textContent='PIN incorrecto.';return;}
+    const nom=$('pin-u').selectedOptions[0].dataset.n,en=new Date().toISOString(),r=await sb.from('lab_carga_config').upsert({id:'pisos',valor:S.nP,actualizado_por:nom,actualizado_en:en},{onConflict:'id'});if(r.error)throw r.error;
+    try{await sb.from('lab_bitacora').insert({usuario:nom,accion:'PISOS_PARAMETROS',detalle:{cambios:S.nCh}});}catch(e){}
+    S.P=Object.assign({},X.PARAM,S.nP);S.Ppor={por:nom,en};$('m-pin').style.display='none';calcular();pintar();toast('Parámetros guardados.');
+  }catch(e){$('pin-err').textContent='No se pudo: '+(e.message||e);}finally{$('pin-btn').disabled=false;$('pin-p').value='';}}
+</script>
+</body>
+</html>

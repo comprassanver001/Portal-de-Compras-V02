@@ -402,8 +402,20 @@ async function redVentas(wb,mesFin,log){
     if(!await cargarLabMotor()){log.msg('⚠️ Venta por sucursal: no pude leer el motor del laboratorio; esta vez no se actualizó.','w');return;}
     const R=LAB.red.reducir({mayoreo:aoaHoja(wb,'VENTASMAYOREO'),tiendas,base:aoaHoja(wb,'BASEDENEGOCIO'),conv:aoaHoja(wb,'CONVERSIONES')},mesFin,{convertir:true});
     (R.notas||[]).forEach(n=>log.msg('   ℹ️ '+n));log.msg('🏬 Venta y número base por sucursal hasta '+mesFin+': '+fmt(R.filas.length)+' claves · '+R.meta.tiendas.length+' tiendas');
-    await guardarRedLab('lab_red',R.filas,{id:'ventas',datos:R.meta},log);log.msg('   ✅ Venta por sucursal guardada.');
+    await guardarRedLab('lab_red',R.filas,{id:'ventas',datos:R.meta},log);log.msg('   ✅ Venta por sucursal guardada.');await pisosVentas(wb,mesFin,tiendas,log);
   }catch(e){log.msg('⚠️ Venta por sucursal no se guardó: '+(e.message||e)+'. Las ventas por empresa sí se cargan.','w');}}
+
+// Pisos: agrega a su base la venta mensual por zona de los meses cerrados nuevos (tipo pisos_base; pantalla pisos.html)
+async function pisosVentas(wb,mesFin,tiendas,log){
+  try{if(location.hostname.indexOf('comprassanver001')<0)return;   // por ahora solo en el portal de prueba
+    const h=new Date(),act=h.getFullYear()+'-'+String(h.getMonth()+1).padStart(2,'0');if(mesFin>=act){let[y,m]=act.split('-').map(Number);if(--m<1){m=12;y--;}mesFin=y+'-'+String(m).padStart(2,'0');}
+    const{data,error}=await sb.from('lab_carga_archivo').select('nombre,datos').eq('tipo','pisos_base').maybeSingle();if(error)throw error;if(!data)return;
+    if(!window.PISOS)await new Promise((ok,no)=>{const s=document.createElement('script');s.src='pisos_motor.js?v='+Date.now();s.charset='utf-8';s.onload=ok;s.onerror=()=>no(new Error('no pude leer pisos_motor.js'));document.head.appendChild(s);});
+    const B=PISOS.preparar(data.datos),conv=aoaHoja(wb,'CONVERSIONES'),F=new Map();
+    if(conv&&conv.length){const c=conv[0].map(PISOS.norm),ic=c.indexOf('CLAVE'),ir=c.findIndex(x=>x.indexOf('RESULTADO')===0),ia=c.findIndex(x=>x.indexOf('FACTOR')===0);if(ic>=0&&ir>=0&&ia>=0)conv.slice(1).forEach(r=>{const k=PISOS.clave(r[ic]),f=PISOS.num(r[ia]);if(k&&f>0&&f!==1&&PISOS.norm(r[ir]).indexOf('CONVERTIDA')===0)F.set(k,Math.max(f,F.get(k)||0));});}
+    const R=PISOS.agregarVentas(B,{tiendas,mayoreo:aoaHoja(wb,'VENTASMAYOREO')},mesFin,LAB.red.mes,F);if(R.aviso)log.msg('🧱 Pisos: '+R.aviso,R.nuevos.length?'w':'');if(!R.nuevos.length)return;
+    const u=await sb.from('lab_carga_archivo').update({datos:PISOS.empacar(B),cargado_en:new Date().toISOString()}).eq('tipo','pisos_base');if(u.error)throw u.error;log.msg('🧱 Pisos: venta por sucursal agregada de '+R.nuevos.join(', ')+'.');
+  }catch(e){log.msg('⚠️ Pisos: no se agregó la venta por sucursal ('+(e.message||e)+'). Lo demás sí se cargó.','w');}}
 
 const mesFinPlantilla=r=>{let mf=null;Object.values(r.empresas).forEach(e=>e.meses.forEach(m=>{if(!mf||m>mf)mf=m;}));return mf;};
 async function cargaVentas(log){
