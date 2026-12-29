@@ -8,7 +8,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
-<script src="plan_logica.js?v=20261228b" charset="utf-8"></script>
+<script src="plan_logica.js?v=20261229u" charset="utf-8"></script>
 <script src="lab_motor.js?v=20261222a" charset="utf-8"></script>
 <script src="lab_bo.js?v=20261125b" charset="utf-8"></script>
 <style>
@@ -261,8 +261,12 @@ async function cargarDatos(){
   try{const{data:mt,error:em}=await sb.from('lab_red_meta').select('*');if(em)throw em;(mt||[]).forEach(m=>S.red[m.id]=Object.assign({por:m.cargado_por,en:m.cargado_en},m.datos));
     if(S.red.ventas){paso('Leyendo mayoreo y ventas por tienda…');(await todo(()=>sb.from('lab_red').select('clave,datos').order('clave'))).forEach(r=>RV.set(Number(r.clave),r.datos));}
     if(S.red.inv){paso('Leyendo existencias por tienda…');(await todo(()=>sb.from('lab_red_inv').select('clave,datos').order('clave'))).forEach(r=>RI.set(Number(r.clave),r.datos));}
+    // venta, número base y existencia de tiendas a unidad mínima, según la unidad con que viene cada dato
+    if(RV.size||RI.size){const U=await P.redUnidades(sb);if(S.red.ventas&&S.red.ventas.convertidas===0)U.conv={};const MD=await P.modosM2(sb);S.red.nUni=0;new Set([...RV.keys(),...RI.keys()]).forEach(c=>{const x=U.c[c],cv=Number(U.conv[c])||0;if(!x&&!cv)return;const m=P.redMinima(RV.get(c),RI.get(c),x,cv,P.esM2(x)?MD:null);if(m.dat)RV.set(c,m.dat);if(m.inv)RI.set(c,m.inv);S.red.nUni++;});}
   }catch(e){S.red.ok=false;}
   const V=new Map(ven.map(r=>[Number(r.clave),r.meses||{}]));
+  // claves con mínima en M2: los meses de venta SANVER que vienen en cajas pasan a M2 (la unidad de su existencia)
+  try{const U=await P.redUnidades(sb),MD=await P.modosM2(sb);V.forEach((m,c)=>{const x=U.c[c];if(P.esM2(x))V.set(c,P.ventaM2(m,x[2],MD.SANVER));});}catch(e){}
   const ED=new Map();ed.forEach(r=>{const k=Number(r.clave);if(!ED.has(k))ED.set(k,{});ED.get(k)[String(r.mes).slice(0,7)]=Number(r.cantidad)||0;});S.ED=ED;
   // Claves sustituidas (estatus SUSTITUTO): la vigente suma la venta y las entregas directas de sus claves originales, igual que el
   // Cálculo diario del portal. EQUIVALENTE y REVISAR no se suman; BAJA no se guarda.

@@ -4,7 +4,7 @@
 // Unidad de cálculo: CAJA. M2 y tarimas salen del embalaje de cada clave.
 (function(G){
 'use strict';
-const X=G.PISOS={version:'1.2'};
+const X=G.PISOS={version:'1.3'};
 const norm=X.norm=s=>String(s==null?'':s).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase().replace(/\s+/g,' ').trim();
 const num=X.num=v=>{if(typeof v==='number')return isFinite(v)?v:0;if(v==null||v==='')return 0;const n=Number(String(v).replace(/[$,\s]/g,''));return isFinite(n)?n:0;};
 const cla=X.clave=v=>{const n=num(v);return n>0&&Number.isInteger(n)?n:null;};
@@ -185,6 +185,16 @@ X.invTiendas=(inv,B)=>{const M=new Map(),m2=new Set(),dud=new Set(),en=x=>Math.a
     if(esM&&k.m)m2.add(c);const o={};Object.keys(t).forEach(s=>o[s]=(Number(t[s][0])||0)/(esM&&k.m?k.m:1));M.set(c,o);});
   return{M,m2,dud};};
 
+// ── Venta en cajas ── en las claves con mínima en M2, la hoja y la plantilla traen unos meses en M2 y otros en cajas sin decirlo.
+// Se reconoce por mes con todas esas claves juntas (cantidad entera tal cual = cajas; entera solo al dividir entre los M2 por caja = M2).
+// uM: Map clave → true si su mínima es M2; may: Map clave → {mes: cajas de mayoreo ya convertidas}, para no dividirlas otra vez. Devuelve los meses corregidos
+X.mesesM2=L=>{const n={};L.forEach(([f,i,v])=>{if(!(v>=3))return;const q=v/f,a=Math.abs(v-Math.round(v))<.012,b=Math.abs(q-Math.round(q))<Math.max(.012,Math.min(.05,q*.001));if(a!==b)(n[i]=n[i]||[0,0])[a?1:0]++;});
+  return new Set(Object.keys(n).filter(i=>n[i][0]>n[i][1]).map(Number));};
+X.ventaCajas=(B,uM,may)=>{const F=new Map();B.cat.forEach(k=>{if(!(k.m>0)||Math.abs(k.m-Math.round(k.m))<.02)return;if(uM.has(k.c))F.set(k.c,k.m);if(k.ant&&uM.has(k.ant)&&!F.has(k.ant))F.set(k.ant,k.m);});
+  const L=[];Object.keys(B.ven).forEach(z=>{if(z!=='Tantoyuca')F.forEach((f,c)=>{const l=B.ven[z][c]||[];for(let i=0;i<l.length;i+=2)L.push([f,l[i],l[i+1]]);});});const S=X.mesesM2(L);
+  if(S.size)Object.keys(B.ven).forEach(z=>F.forEach((f,c)=>{const l=B.ven[z][c];if(!l)return;B.ven[z][c]=l.map((v,j)=>{if(!(j%2)||!S.has(l[j-1]))return v;const y=z==='Tantoyuca'&&may&&may.get(c)?Math.min(v,Math.max(0,Number(may.get(c)[X.ym(l[j-1])])||0)):0;return Math.round((y+(v-y)/f)*1000)/1000;});}));
+  return[...S].sort((a,b)=>a-b).map(X.ym);};
+
 // ── Meses de inventario ── venta4 = suma de 4 meses (como la hoja: existencia ÷ (venta ÷ 4)); sin venta = null
 X.meses=(cajas,venta4)=>venta4>0?cajas/(venta4/4):null;
 X.GRUPO=a=>({AAA:'ALTA',A:'ALTA',B:'MEDIA',C:'MEDIA',X:'LENTA',Y:'LENTA',N:'NUEVOS'})[a]||'SIN CLASIFICAR';
@@ -240,12 +250,13 @@ X.SUCZONA={AHUATENO:'Tantoyuca',ARISTA:'Tantoyuca',CENTRO:'Bodega',ATLAPEXCO:'Bo
 X.agregarVentas=(B,ao,mesFin,mesDe,factores)=>{
   const u=X.mi(B.completo),fin=X.mi(mesFin);if(fin<=u)return{nuevos:[],aviso:'Pisos ya tiene la venta hasta '+B.completo+'.'};
   const Z=new Map(B.zonas.map(z=>[z.s,z.z])),ck=new Set();B.cat.forEach(k=>{ck.add(k.c);if(k.ant)ck.add(k.ant);});
-  const ac={},rev={g:0,n:0},vistos=new Set();
+  const ac={},rev={g:0,n:0},vistos=new Set(),esF=(k,un,fa)=>k&&k.m>0&&(/^METRO|^M2/.test(un)||Math.abs(fa/k.m-1)<.02);let S2=new Set();
   const lee=(A,may)=>{if(!A||!A.length)throw new Error('falta la hoja '+(may?'VENTAS_MAYOREO':'VENTAS_MF_SUCURSALES'));const h=A[0].map(norm),ic=h.findIndex(x=>x==='CLAVE'||x==='IDART'),is=h.indexOf('SUCURSAL'),iu=h.findIndex(x=>/^UNIDAD/.test(x));
     const ms=[];A[0].forEach((x,j)=>{const m=mesDe(x);if(m){const i=X.mi(m);if(i>=u&&i<=fin)ms.push([j,i]);}});ms.forEach(m=>{if(!may)vistos.add(m[1]);});
+    if(!may){const L=[];for(const r of A.slice(1)){const k=B.K.get(cla(r[ic]));if(k&&esF(k,iu>=0?norm(r[iu]):'',factores&&factores.get(k.c)||1))ms.forEach(([j,i])=>L.push([k.m,i,num(r[j])]));}S2=X.mesesM2(L);}
     for(const r of A.slice(1)){const c=cla(r[ic]);if(!c||!ck.has(c))continue;const s=may?'SANVER':norm(r[is]),z=Z.get(s)||X.SUCZONA[s];if(!z)continue;
       const k=B.K.get(c),un=iu>=0?norm(r[iu]):'',d=/^METRO|^M2/.test(un)&&k&&k.m?k.m:1,fa=!may&&factores&&factores.get(c)||1;
-      ms.forEach(([j,i])=>{const q=num(r[j])/d/fa;if(!q)return;if(i===u)rev.n+=q;const o=ac[z]=ac[z]||{},l=o[c]=o[c]||{};l[i]=(l[i]||0)+q;});}};
+      ms.forEach(([j,i])=>{const q=!may&&esF(k,un,fa)?num(r[j])/(S2.has(i)?k.m:1):num(r[j])/d/fa;if(!q)return;if(i===u)rev.n+=q;const o=ac[z]=ac[z]||{},l=o[c]=o[c]||{};l[i]=(l[i]||0)+q;});}};
   lee(ao.tiendas,false);lee(ao.mayoreo,true);
   const nuevos=[];for(let i=u+1;i<=fin;i++)if(vistos.has(i))nuevos.push(i);if(nuevos.length!==fin-u)throw new Error('la plantilla no trae todos los meses entre '+B.completo+' y '+mesFin);
   Object.values(B.ven).forEach(o=>Object.values(o).forEach(l=>{for(let i=0;i<l.length;i+=2)if(l[i]===u)rev.g+=l[i+1];}));

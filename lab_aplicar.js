@@ -108,7 +108,9 @@
   A.unidadOC=function(r,ocs){var s=0;(ocs||[]).forEach(function(o){s+=Number(o[1])||0;});var bo=Number(r.boT!=null?r.boT:r.bo)||0;
     if(!(s>0)||!(bo>0))return{suma:s,f:1,distinta:false};var f=bo/s;return{suma:s,f:f,distinta:Math.abs(f-1)>0.03};};
   var metaRed=null;
-  var leerMeta=async function(sb){if(metaRed)return metaRed;var m=await sb.from('lab_red_meta').select('*');if(m.error)throw m.error;metaRed={};(m.data||[]).forEach(function(x){metaRed[x.id]=x;});return metaRed;};
+  var leerMeta=async function(sb){if(metaRed)return metaRed;var m=await sb.from('lab_red_meta').select('*');if(m.error)throw m.error;metaRed={};(m.data||[]).forEach(function(x){metaRed[x.id]=x;});metaRed.uni=Object.assign({},await P.redUnidades(sb));metaRed.mod=await P.modosM2(sb);if(metaRed.ventas&&metaRed.ventas.datos&&metaRed.ventas.datos.convertidas===0)metaRed.uni.conv={};return metaRed;};
+  // venta, número base y existencia de una clave a unidad mínima
+  var aMin=function(c,v,i){var u=metaRed.uni||{c:{},conv:{}};return P.redMinima(v,i,u.c[c],Number(u.conv[c])||0,metaRed.mod);};
   // Filas por tienda de una clave (mismo cálculo para el cuadro desplegable y para el Excel)
   var calcTiendas=function(v,i){
     var mv=(metaRed&&metaRed.ventas&&metaRed.ventas.datos)||{},cerr=mv.cerradas||[],uOk=!v||!i||!v.uv||!i.u||v.uv===i.u,nom={};
@@ -126,7 +128,7 @@
     var hechos=0,leer=async function(t,dest,sl){for(var o=0;;o+=1000){var q=await sb.from(t).select('clave,datos').in('clave',sl).order('clave').range(o,o+999);if(q.error)throw q.error;(q.data||[]).forEach(function(x){dest[Number(x.clave)]=x.datos;});if(!q.data||q.data.length<1000)break;}};
     var cola=lotes.slice();await Promise.all([0,1,2,3].map(async function(){while(cola.length){var sl=cola.shift();await Promise.all([leer('lab_red',V,sl),leer('lab_red_inv',I,sl)]);hechos++;if(avance)avance(hechos,lotes.length);}}));
     var r2=function(x){return x==null?'':Math.round(x*10)/10;},out=[];
-    rows.forEach(function(r){var v=V[Number(r.c)]||null,i=I[Number(r.c)]||null;if(!v&&!i)return;var R=calcTiendas(v,i),cab={'Clave':r.c,'Descripción':r.n,'Marca':r.m,'Comprador':r.comp};
+    rows.forEach(function(r){var v=V[Number(r.c)]||null,i=I[Number(r.c)]||null;if(!v&&!i)return;var mn=aMin(Number(r.c),v,i);v=mn.dat;i=mn.inv;var R=calcTiendas(v,i),cab={'Clave':r.c,'Descripción':r.n,'Marca':r.m,'Comprador':r.comp};
       R.filas.forEach(function(f){out.push(Object.assign({},cab,{'Tienda':f.s,'Venta mensual':r2(f.v),'Número base':typeof f.b==='number'?f.b:(f.b||''),'Existencia':f.ex,'Por llegar':f.pe||0,'Meses de inventario':r2(f.m),
         'Contra su base':f.dif==null?'':f.dif<0?'le faltan '+(-f.dif):f.dif>0?'le sobran '+f.dif:'en su base','Diferencia vs base (pzs)':f.dif==null?'':f.dif,'Existencias al':fiT,'Unidades distintas':R.uOk?'':'existencia en '+i.u+' y venta en '+v.uv}));});
       var T=R.T;out.push(Object.assign({},cab,{'Tienda':'TOTAL '+R.filas.length+' tiendas','Venta mensual':r2(T.v),'Número base':T.b,'Existencia':T.ex,'Por llegar':T.pe,'Meses de inventario':T.v>0?r2((T.ex+T.pe)/T.v):'',
@@ -139,6 +141,7 @@
       var q=await Promise.all([sb.from('lab_red').select('datos').eq('clave',c).maybeSingle(),sb.from('lab_red_inv').select('datos').eq('clave',c).maybeSingle()]);
       var v=(q[0].data&&q[0].data.datos)||null,i=(q[1].data&&q[1].data.datos)||null;
       if(!v&&!i){caja.innerHTML='<span class="mut">Sin información de tiendas para esta clave'+(metaRed.ventas?'':' (aún no se carga la red en el laboratorio)')+'.</span>';return;}
+      var mn=aMin(Number(c),v,i),uM=((metaRed.uni||{}).c||{})[c];v=mn.dat;i=mn.inv;
       var R=calcTiendas(v,i),filas=R.filas,T=R.T,uOk=R.uOk;
       var h='<div style="overflow:auto;max-height:300px;margin-top:4px"><table style="width:100%;font-size:11.5px;border-collapse:collapse"><tr style="background:#eef1f7"><th style="text-align:left;padding:3px 6px">Tienda</th><th>Venta mensual</th><th>Número base</th><th>Existencia</th><th>Por llegar</th><th>Meses de inventario</th><th>Contra su base</th></tr>';
       var td=function(x,c2){return '<td style="text-align:right;padding:2px 6px;'+(c2||'')+'">'+x+'</td>';};
@@ -146,7 +149,7 @@
         td(f.dif==null?'—':f.dif<0?'le faltan '+nf(-f.dif):f.dif>0?'le sobran '+nf(f.dif):'en su base',f.dif<0?'color:#b91c1c;font-weight:600':f.dif>0?'color:#15803d':'')+'</tr>';});
       h+='<tr style="font-weight:700;background:#f6f8fc"><td style="padding:3px 6px">Total '+filas.length+' tiendas</td>'+td(nf(T.v,1))+td(nf(T.b))+td(nf(T.ex))+td(T.pe?nf(T.pe):'—')+td(T.v>0?nf((T.ex+T.pe)/T.v,1):'—')+td((T.f?'faltan '+nf(T.f):'')+(T.f&&T.sb?' · ':'')+(T.sb?'sobran '+nf(T.sb):''))+'</tr></table></div>';
       var fi=metaRed.inv&&metaRed.inv.datos&&metaRed.inv.datos.fecha;
-      h+='<div class="mut" style="font-size:11px;margin-top:3px">Venta mensual = promedio de los últimos 12 meses de cada tienda'+(fi?' · existencias al '+esc(String(fi).split('-').reverse().join('/')):'')+'. Letras en número base: B y BX bloqueada, P pendiente.'+(uOk?'':' <b style="color:#b45309">La existencia viene en '+esc(i.u)+' y la venta en '+esc(v.uv)+': no se comparan contra la base.</b>')+'</div>';
+      h+='<div class="mut" style="font-size:11px;margin-top:3px">Venta mensual = promedio de los últimos 12 meses de cada tienda'+(fi?' · existencias al '+esc(String(fi).split('-').reverse().join('/')):'')+'. Letras en número base: B y BX bloqueada, P pendiente.'+(uM?' <b>Todo en '+esc(uM[0])+'</b> (1 '+esc(uM[1])+' = '+nf(uM[2],2)+' '+esc(uM[0])+').':'')+(uOk?'':' <b style="color:#b45309">La existencia viene en '+esc(i.u)+' y la venta en '+esc(v.uv)+': no se comparan contra la base.</b>')+'</div>';
       caja.innerHTML=h;
     }catch(e){det.dataset.listo='';caja.innerHTML='<span class="mut">No se pudo leer el detalle de tiendas'+(/lab_red/.test(String(e.message||e))||e.code==='42P01'?' (faltan las tablas de la red: lab_tablas_03.sql)':'')+'.</span>';}
   };

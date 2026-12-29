@@ -104,8 +104,8 @@
   // Factor a unidad mínima de una cantidad que viene en la unidad «unidad» (dic-2026): mínima = 1; básica de venta = PZASXUNIDAD_BV ÷ PZASXUNIDAD_MINIMA;
   // compra = PZASXUNI_COMPRA ÷ PZASXUNIDAD_MINIMA. Sin dato de la clave o unidad desconocida: se toma como básica de venta (así vienen los reportes de MF).
   C.factorMin=function(u,unidad){if(!u||!(u.pzMin>0))return{f:1,ok:false};var n=N(unidad||'');
-    if(n&&n===u.umin)return{f:1,ok:true};var bv=u.pzBV>0?u.pzBV/u.pzMin:1;
-    if(n&&n===u.ubv)return{f:bv,ok:true};if(n&&n===u.ucomp&&u.pzComp>0)return{f:u.pzComp/u.pzMin,ok:true};return{f:bv,ok:!n};};
+    var z=function(x){return String(x||'').replace(/\s*\d+$/,'');};if(n&&n===u.umin)return{f:1,ok:true};var bv=u.pzBV>0?u.pzBV/u.pzMin:1;
+    if(n&&n===u.ubv)return{f:bv,ok:true};if(n&&n===u.ucomp&&u.pzComp>0)return{f:u.pzComp/u.pzMin,ok:true};if(n&&z(n)===z(u.umin))return{f:1,ok:true};return{f:bv,ok:!n};};
   // Para el cálculo: {c:{clave:[mínima, básica de venta, factor]}} de las claves cuya unidad de venta no es 1 pieza; ls: claves LS (venta solo mayoreo)
   C.mapaBV=function(claves){var c={},ls=[];claves.forEach(function(u,k){if(u.estC==='LS')ls.push(k);if(!(u.pzMin>0)||!(u.pzBV>0))return;var f=u.pzBV/u.pzMin;if(Math.abs(f-1)>1e-9)c[k]=[u.umin,u.ubv,Math.round(f*1e6)/1e6];});return{c:c,ls:ls};};
   C.leer.rp0123=function(aoa,h){

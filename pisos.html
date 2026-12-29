@@ -7,7 +7,7 @@
 <title>Pisos · compra por sucursal</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
-<script src="pisos_motor.js?v=20261229d" charset="utf-8"></script>
+<script src="pisos_motor.js?v=20261229e" charset="utf-8"></script>
 <style>
 :root{--navy:#1e3a5f;--navy2:#1c4587;--bg:#f5f6fa;--sf:#fff;--brd:#e2e6ed;--tx:#1a2035;--tx2:#5b6b85;--ok:#2e7d32;--okbg:#e6f2e8;--warn:#7a5a00;--warnbg:#fdf3d8;--err:#b3281c;--errbg:#fdeaea}
 *{box-sizing:border-box;margin:0;padding:0}
@@ -129,11 +129,13 @@ async function cargar(){
     if(dia){const d=await porLotes(ids.map(String),150,l=>sb.from('detalle_diario').select('id,clave,existencias,unidad').eq('fecha',dia).in('clave',l).order('id'));
       d.forEach(r=>{const k=S.B.K.get(Number(r.clave));if(!k)return;nd++;S.uMin.set(k.c,r.unidad);ex.set(k.c,X.num(r.existencias)/(/^METRO|^M2/.test(X.norm(r.unidad))&&k.m?k.m:1));});}
     S.exS=ex;S.exResto=S.B.exi.length;S.nd=nd;
-    const uni=new Map((await porLotes(ids,150,l=>sb.from('plan_unidades').select('clave,uni_compra').in('clave',l).order('clave'))).map(r=>[Number(r.clave),r.uni_compra]));
+    const uMn=new Map(),uni=new Map((await porLotes(ids,150,l=>sb.from('plan_unidades').select('clave,uni_compra,uni_min').in('clave',l).order('clave'))).map(r=>{uMn.set(Number(r.clave),r.uni_min);return[Number(r.clave),r.uni_compra];}));
     // entradas canceladas (RP01-24) no cuentan
     let fuera=new Set();try{if(window.PRUEBAS&&PRUEBAS.entFuera)fuera=await PRUEBAS.entFuera(sb);}catch(e){}
     S.oc=oc.map(o=>Object.assign(o,{uc:uni.get(Number(o.clave))}));S.rec=rec.filter(r=>!fuera.has(Number(r.folio_rec)));
     S.uCom=uni;S.estP=new Map();S.reps.forEach(R=>R.lineas.forEach(o=>{if(o.c&&o.est)S.estP.set(o.c,o.est);}));parcial(par,may);
+    // venta mensual en cajas: corrige los meses que la hoja trae en M2 (solo para el cálculo; la base guardada no cambia)
+    {const um=new Map();S.B.cat.forEach(k=>[k.c,k.ant].forEach(c=>{if(c&&(/^METRO|^M2/.test(X.norm(S.uMin.get(c)||uMn.get(c)))||S.invM2.has(c)))um.set(c,true);}));const mc=new Map(may.map(r=>[Number(r.clave),r.meses||{}]));S.venM2=X.ventaCajas(S.B,um,mc);}
     calcular();pintar();
   }catch(e){console.error(e);$('cont').innerHTML='<div class="aviso e">No se pudo leer la información: '+esc(e.message||e)+'</div>';}
 }
@@ -264,7 +266,7 @@ function pPro(){
 function verGr(v){V.off=new Set(v?[]:GRU.map(g=>g[0]));guardaLS('pisos_off',[...V.off]);tPro();}
 function giraGr(g){V.off.has(g)?V.off.delete(g):V.off.add(g);guardaLS('pisos_off',[...V.off]);const e=document.querySelector('.surt'),x=e.scrollLeft;tPro();e.scrollLeft=x;}
 function unidades(){const n={};S.B.cat.forEach(k=>{const u=S.uMin.get(k.c);if(u)n[u]=(n[u]||0)+1;});const t=Object.keys(n).map(u=>n[u]+' en '+u).join(', ');
-  return'<details class="card" style="margin-top:12px"><summary><b>En qué unidad viene cada dato</b></summary><table style="margin-top:8px"><thead><tr><th>Dato</th><th>Cómo viene</th><th>Qué hace el portal</th></tr></thead><tbody>'+[['Venta de las tiendas','Cajas','Se usa igual'],['Venta de mayoreo','Unidad mínima de la clave','Si es M2, se divide entre los M2 por caja'],['Existencia de las tiendas',(S.inv.size-S.invM2.size)+' claves en cajas, '+S.invM2.size+' en M2','Las que vienen en M2 se dividen entre los M2 por caja'+(S.invDud.size?'. '+S.invDud.size+' dicen CAJA, pero sus cantidades son M2: '+[...S.invDud].join(', '):'')],['Existencia de SANVER',t||'—','Si es METRO o METRO2, se divide entre los M2 por caja'],['Back order y facturas de LAMOSA','M2','Se divide entre los M2 por caja'],['Back order de DALTILE','Cajas','Se usa igual'],['OCs del sistema','Unidad de compra de la clave','Se pasa a M2 en el comparativo'],['Falta comprar, cabe y compra nueva','Tarimas completas','Cajas por tarima y M2 por caja de la base de pisos']].map(r=>'<tr>'+r.map(x=>'<td>'+esc(x)+'</td>').join('')+'</tr>').join('')+'</tbody></table></details>';}
+  return'<details class="card" style="margin-top:12px"><summary><b>En qué unidad viene cada dato</b></summary><table style="margin-top:8px"><thead><tr><th>Dato</th><th>Cómo viene</th><th>Qué hace el portal</th></tr></thead><tbody>'+[['Venta de las tiendas',S.venM2.length?'Cajas, pero en las claves con mínima en M2 estos meses vienen en M2: '+S.venM2.join(', '):'Cajas',S.venM2.length?'Esos meses se dividen entre los M2 por caja':'Se usa igual'],['Venta de mayoreo','Unidad mínima de la clave','Si es M2, se divide entre los M2 por caja'],['Existencia de las tiendas',(S.inv.size-S.invM2.size)+' claves en cajas, '+S.invM2.size+' en M2','Las que vienen en M2 se dividen entre los M2 por caja'+(S.invDud.size?'. '+S.invDud.size+' dicen CAJA, pero sus cantidades son M2: '+[...S.invDud].join(', '):'')],['Existencia de SANVER',t||'—','Si es METRO o METRO2, se divide entre los M2 por caja'],['Back order y facturas de LAMOSA','M2','Se divide entre los M2 por caja'],['Back order de DALTILE','Cajas','Se usa igual'],['OCs del sistema','Unidad de compra de la clave','Se pasa a M2 en el comparativo'],['Falta comprar, cabe y compra nueva','Tarimas completas','Cajas por tarima y M2 por caja de la base de pisos']].map(r=>'<tr>'+r.map(x=>'<td>'+esc(x)+'</td>').join('')+'</tr>').join('')+'</tbody></table></details>';}
 function kPro(){const Rs=Rsel(),C=Rs.filter(R=>!R.sinInv),si=Rs.filter(R=>R.sinInv);let h=si.length?'<div class="aviso e"><b>'+esc(si.map(R=>SUCN(R.s)).join(', '))+' sin existencias:</b> se ven sus ventas y lo ya pedido, pero no se calcula cuánto comprar.</div>':'';
   if(!Rs.length){$('p-k').innerHTML='<div class="aviso">Elige al menos una sucursal.</div>';return;}if(!C.length){$('p-k').innerHTML=h;return;}
   const su=f=>C.reduce((a,R)=>a+f(R),0),P=C.map(R=>[R,proy(R)]),sp=f=>P.reduce((a,x)=>a+f(x[1]),0),F=[].concat(...C.map(R=>R.filas)),m=mesesZ(F),L=S.filas.filter(r=>!r.R.sinInv),G=['ALTA','MEDIA','LENTA','NUEVOS','SIN CLASIFICAR'].map(g=>[g,L.filter(r=>X.GRUPO(r.abc)===g)]).filter(g=>g[1].length),te=L.reduce((a,r)=>a+(r.ex||0),0),fm=x=>x==null?'s/v':f1(x),cap=su(R=>R.cap),t=sp(p=>p.t),sk=sp(p=>p.sk),alto=P.filter(x=>x[1].t&&x[1].oc*100>S.P.aviso),cl=n=>f0(new Set(n.map(r=>r.k.c)).size);

@@ -7,10 +7,10 @@
 <title>Planeación e indicadores</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
-<script src="plan_logica.js?v=20261228b" charset="utf-8"></script>
+<script src="plan_logica.js?v=20261229u" charset="utf-8"></script>
 <script src="lab_bo.js?v=20261125b" charset="utf-8"></script>
 <script src="lab_mayoreo.js?v=20261126b" charset="utf-8"></script>
-<script src="lab_aplicar.js?v=20261222d" charset="utf-8"></script>
+<script src="lab_aplicar.js?v=20261229u" charset="utf-8"></script>
 <script src="plan_ms.js?v=20261105a" charset="utf-8"></script>
 <script>if(window.self!==window.top)document.documentElement.classList.add('embed');</script>
 <style>
@@ -590,7 +590,7 @@ async function datosClave(c){
   for(const x of [v,ag,ed,al])if(x.error)throw x.error;
   const o={ventas:{},agot:{SANVER:{},MF:{}},ed:{},alarmas:al.data||[]};
   (v.data||[]).forEach(r=>o.ventas[r.empresa]=r.meses||{});(ag.data||[]).forEach(r=>{(o.agot[r.empresa]||(o.agot[r.empresa]={}))[String(r.mes).slice(0,7)]=Number(r.dias_agotado);});(ed.data||[]).forEach(r=>o.ed[String(r.mes).slice(0,7)]=Number(r.cantidad));
-  await P.edExtraClave(sb,c,o);await P.ventasConProduccion(sb,c,o);await P.ventasConSust(sb,c,o);
+  await P.ventasClaveM2(sb,c,o);await P.edExtraClave(sb,c,o);await P.ventasConProduccion(sb,c,o);await P.ventasConSust(sb,c,o);
   if(window.LABMY)await LABMY.cargar(sb,c,o);
   CACHE_CLAVE.set(c,o);return o;
 }

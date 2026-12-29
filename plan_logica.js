@@ -256,17 +256,67 @@ P.R.FACT_ENTRA_RIESGO=1.2;
 // y claves sin tiendas. A la propuesta se suma una sola vez lo que les falta a las tiendas para su número base.
 // Se enciende en Admin → Variables (ventaReal); apagada se calcula como siempre (venta SANVER).
 P.R.VENTA_REAL=0;
-// Existencias MF y número base vienen en la unidad básica de venta (bolsa, paquete…): factor a unidad mínima por clave
+// ── Unidades de Mas Ferre (29-dic-2026) ── Todo se pasa a unidad mínima según la unidad con que viene CADA dato:
+//   · existencia de tiendas: trae su unidad (UNIBASMAY); si es la mínima se queda igual, si es la básica de venta se multiplica por el factor
+//   · venta de tiendas de la plantilla (plan_ventas): ya viene en unidad mínima
+//   · número base (BASE DE NEGOCIO): siempre viene en básica de venta
 // ctx.uBV: Map clave → [unidad mínima, unidad básica de venta, piezas de la mínima por unidad de venta]
-P.fUni=(ctx,k,u)=>{const x=ctx&&ctx.uBV&&ctx.uBV.get(Number(k));if(!x)return 1;const n=P.norm(u||'');if(n&&n===P.norm(x[0]))return 1;return x[2]>0?x[2]:1;};
+P.uN=u=>P.norm(u||'').replace(/\s*\d+$/,'');   // METRO2 = METRO, PAQUETE 2 = PAQUETE
+// Factor a mínima de un dato rotulado con la unidad u; x = [mínima, básica, factor]. Sin rótulo se toma como básica de venta.
+P.fRot=(x,u)=>{if(!x||!(x[2]>0))return 1;const n=P.norm(u||''),q=P.uN(u);if(n&&n===P.norm(x[0]))return 1;if(n&&n===P.norm(x[1]))return x[2];return q&&q===P.uN(x[0])?1:x[2];};
+P.fUni=(ctx,k,u)=>P.fRot(ctx&&ctx.uBV&&ctx.uBV.get(Number(k)),u);
+P.fBV=(ctx,k)=>{const x=ctx&&ctx.uBV&&ctx.uBV.get(Number(k));return x&&x[2]>0?x[2]:1;};
 P.unidadesMFctx=ctx=>{
   if(!ctx.invMFraw)ctx.invMFraw=new Map(ctx.invMF||[]);if(!ctx.mfBaseRaw&&ctx.mfBase)ctx.mfBaseRaw=new Map(ctx.mfBase);
-  const R=ctx.red||new Map();let n=0;
-  ctx.invMF=new Map();ctx.invMFraw.forEach((v,k)=>{const r=R.get(k),f=P.fUni(ctx,k,r&&r.u);if(f!==1)n++;ctx.invMF.set(k,Math.round(v*f*10000)/10000);});
-  if(ctx.mfBaseRaw){ctx.mfBase=new Map();ctx.mfBaseRaw.forEach((v,k)=>{const r=R.get(k);ctx.mfBase.set(k,v*P.fUni(ctx,k,r&&r.u));});}
-  ctx.redMin=new Map();R.forEach((r,k)=>{const f=P.fUni(ctx,k,r.u);ctx.redMin.set(k,{base:r.base*f,falta:Math.ceil(r.falta*f-1e-9),tiendas:r.tiendas,f});});
+  const R=ctx.red||new Map(),RT=ctx.redT||new Map(),uni=k=>{const t=RT.get(k),r=R.get(k);return(t&&t.u)||(r&&r.u);};let n=0;
+  ctx.invMF=new Map();ctx.invMFraw.forEach((v,k)=>{const f=P.fUni(ctx,k,uni(k));if(f!==1)n++;ctx.invMF.set(k,Math.round(v*f*10000)/10000);});
+  if(ctx.mfBaseRaw){ctx.mfBase=new Map();ctx.mfBaseRaw.forEach((v,k)=>ctx.mfBase.set(k,v*P.fBV(ctx,k)));}
+  ctx.redMin=new Map();R.forEach((r,k)=>{const f=P.fBV(ctx,k),fi=P.fUni(ctx,k,uni(k)),t=RT.get(k);let falta=r.falta*f;
+    // el faltante se cuenta tienda por tienda ya en la misma unidad; el resumen (vista) resta existencia y base tal como vienen
+    if(f!==fi){falta=0;if(t)t.t.forEach(([b,e])=>{falta+=Math.max(0,b*f-e*fi);});}
+    ctx.redMin.set(k,{base:r.base*f,falta:Math.ceil(falta-1e-6),tiendas:r.tiendas,f});});
   return n;
 };
+// Unidad de la existencia, y número base y existencia (con lo que está por llegar) de cada tienda, solo de las claves con básica de venta distinta de la mínima → ctx.redT
+P.redTiendas=async(sb,ctx)=>{
+  const iv=ctx.invMFraw||ctx.invMF||new Map(),K=[...(ctx.uBV||new Map()).keys()].filter(k=>(iv.has(k)||ctx.red&&ctx.red.has(k))&&!(ctx.redT&&ctx.redT.has(k)));ctx.redT=ctx.redT||new Map();const L=[];for(let i=0;i<K.length;i+=200)L.push(K.slice(i,i+200));
+  const lee=async(t,ks)=>{const{data,error}=await sb.from(t).select('clave,datos').in('clave',ks);if(error)throw error;return new Map((data||[]).map(r=>[Number(r.clave),r.datos||{}]));};
+  const una=async()=>{while(L.length){const ks=L.shift(),[V,I]=await Promise.all([lee('lab_red',ks),lee('lab_red_inv',ks)]);
+    ks.forEach(k=>{const v=V.get(k)||{},i=I.get(k)||{},e=i.t||{},t=[];if(!V.has(k)&&!I.has(k))return;Object.keys(v.t||{}).forEach(s=>{const b=v.t[s][1];if(typeof b!=='number'||!(b>0))return;const x=e[s]||e['CD. '+s]||[0,0];t.push([b,(Number(x[0])||0)+(Number(x[1])||0)]);});ctx.redT.set(k,{u:i.u||null,t});});}};
+  await Promise.all([una(),una(),una()]);return ctx.redT.size;
+};
+// Red de una clave a unidad mínima, para el Laboratorio y los cuadros por sucursal. dat = lab_red, inv = lab_red_inv, x = unidades, conv = factor con el que
+// se dividió la venta de la plantilla al guardarla (CONVERSIONES). Devuelve copias; no cambia lo leído.
+P.redMinima=(dat,inv,x,conv,mod)=>{
+  const f=x&&x[2]>0?x[2]:1,cv=conv>0?conv:1,fi=P.fRot(x,inv&&inv.u),r=v=>Math.round(v*10000)/10000,um=x?x[0]:null;
+  const d=dat&&(f!==1||cv!==1)?Object.assign({},dat,{mf:(dat.mf||[]).map((v,i)=>i%2?r(v*cv):v),t:Object.fromEntries(Object.entries(dat.t||{}).map(([s,a])=>[s,[r((a[0]||0)*cv),typeof a[1]==='number'?r(a[1]*f):a[1]]])),uv:um||dat.uv}):dat;
+  const i=inv&&x?Object.assign({},inv,{u:um,t:fi===1?inv.t:Object.fromEntries(Object.entries(inv.t||{}).map(([s,a])=>[s,[r((a[0]||0)*fi),r((a[1]||0)*fi)]]))}):inv;
+  // claves en M2: los meses que vienen en cajas pasan a M2, y el promedio por tienda se ajusta en la misma proporción
+  if(d&&d.mf&&mod&&P.esM2(x)){const fx=(l,S)=>(l||[]).map((v,j)=>j%2&&S.has(String(l[j-1]))?r(v*f):v),s12=l=>{let u=0,a=0;for(let j=0;j<l.length;j+=2)u=Math.max(u,l[j]);for(let j=0;j<l.length;j+=2)if(l[j]>u-12)a+=l[j+1];return a;};
+    const n=fx(d.mf,mod.mf),a=s12(d.mf),q=a>0?s12(n)/a:1;return{dat:Object.assign({},d,{mf:n,my:fx(d.my,mod.my),t:Object.fromEntries(Object.entries(d.t||{}).map(([s,z])=>[s,[r((z[0]||0)*q),z[1]]]))}),inv:i||null};}
+  return{dat:d||null,inv:i||null};
+};
+// ── Venta de las claves en M2 (mínima METRO2, básica CAJA) ── la plantilla trae unos meses en cajas y otros en M2, sin decir cuál.
+// Se reconoce por mes, viendo todas esas claves juntas: si las cantidades son enteras tal cual, el mes viene en cajas; si son enteras
+// solo al dividirlas entre los M2 por caja, viene en M2. Todo queda en M2, que es la unidad de la existencia.
+P.esM2=x=>!!x&&/^METRO ?2|^M2/.test(P.norm(x[0]))&&x[2]>0&&Math.abs(x[2]-Math.round(x[2]))>.02;
+// L = [[factor, {mes: cantidad}], …] → Set de meses que vienen en cajas
+P.mesesCaja=L=>{const n={};L.forEach(([f,o])=>Object.keys(o||{}).forEach(m=>{const v=Number(o[m]);if(!(v>=5))return;const q=v/f,a=Math.abs(v-Math.round(v))<.012,b=Math.abs(q-Math.round(q))<Math.max(.012,Math.min(.05,q*.001));if(a!==b)(n[m]=n[m]||[0,0])[a?1:0]++;}));
+  return new Set(Object.keys(n).filter(m=>n[m][1]>n[m][0]));};
+P.ventaM2=(o,f,S)=>{const r={};Object.keys(o||{}).forEach(m=>{const v=Number(o[m]);r[m]=S.has(m)&&v?Math.round(v*f*10000)/10000:o[m];});return r;};
+// Cálculo diario: pasa a M2 la venta de SANVER, Mas Ferre y Mayoreo de esas claves (antes de sumar claves sustituidas)
+P.ventasM2ctx=ctx=>{const r={n:0,meses:{}};if(!ctx.uBV)return r;const K=[...ctx.uBV].filter(([,x])=>P.esM2(x));
+  ['SANVER','MF','MAYOREO'].forEach(e=>{const M=ctx.ventas[e];if(!M)return;const L=K.filter(([k])=>M.has(k)),S=P.mesesCaja(L.map(([k,x])=>[x[2],M.get(k)]));r.meses[e]=[...S].sort();if(e==='SANVER')r.n=L.length;L.forEach(([k,x])=>M.set(k,P.ventaM2(M.get(k),x[2],S)));});return r;};
+let _uni=null,_m2=null;
+P.redUnidades=sb=>_uni||(_uni=(async()=>{const{data,error}=await sb.from('plan_config').select('id,valor').in('id',['unidades_bv','conv_mf']);if(error)throw error;const o={};(data||[]).forEach(r=>o[r.id]=r.valor||{});return{c:(o.unidades_bv||{}).c||{},conv:o.conv_mf||{}};})().catch(e=>{_uni=null;throw e;}));
+// Meses en cajas de cada fuente: {SANVER, MF, MAYOREO} de plan_ventas y {my, mf} de lab_red
+P.modosM2=sb=>_m2||(_m2=(async()=>{const U=await P.redUnidades(sb),K=Object.keys(U.c).filter(k=>P.esM2(U.c[k])).map(Number),V=[],R=[];
+  for(let i=0;i<K.length;i+=150){const ks=K.slice(i,i+150),[v,r]=await Promise.all([sb.from('plan_ventas').select('empresa,clave,meses').in('clave',ks),sb.from('lab_red').select('clave,datos').in('clave',ks)]);if(v.error)throw v.error;if(r.error)throw r.error;V.push(...(v.data||[]));R.push(...(r.data||[]));}
+  const o={};['SANVER','MF','MAYOREO'].forEach(e=>o[e]=P.mesesCaja(V.filter(r=>r.empresa===e).map(r=>[U.c[r.clave][2],r.meses])));
+  const obj=(l,g)=>{const x={};for(let i=0;i<(l||[]).length;i+=2)x[l[i]]=l[i+1]*g;return x;};
+  o.my=P.mesesCaja(R.map(r=>[U.c[r.clave][2],obj((r.datos||{}).my,1)]));o.mf=P.mesesCaja(R.map(r=>[U.c[r.clave][2],obj((r.datos||{}).mf,Number(U.conv[r.clave])||1)]));return o;})().catch(e=>{_m2=null;throw e;}));
+// Ventas de una clave para fichas y gráficas: o.ventas = {SANVER:{mes:cantidad}, …}
+P.ventasClaveM2=async(sb,c,o)=>{try{const x=(await P.redUnidades(sb)).c[c];if(!P.esM2(x))return o;const S=await P.modosM2(sb);Object.keys(o.ventas).forEach(e=>{if(S[e])o.ventas[e]=P.ventaM2(o.ventas[e],x[2],S[e]);});o.uM2=x;}catch(e){}return o;};
 // Serie de venta real de una clave: mayoreo + MF − ED por mes; los meses sin dato de tiendas o malos de MF quedan con la venta SANVER (ya sin ED)
 P.serieReal=(sv,my,mf,ed,ref,mfIni,myIni,cons)=>{
   const out=Object.assign({},sv),usados=[];const meses=new Set(Object.keys(sv).concat(Object.keys(mf||{}),Object.keys(my||{})));
@@ -500,7 +550,7 @@ P.calcularDia=(fecha,filas,ctx)=>{
     const vrS=vrOk?P.serieReal(sv.s,ctx.ventas.MAYOREO.get(k)||{},cut(ctx.ventas.MF.get(k)),ctx.ed.get(k),ref,ctx.primero&&ctx.primero.MF,ctx.primero&&ctx.primero.MAYOREO,cons):null;
     if(vrS)sv.s=vrS.s;
     const rdm=vrOk&&ctx.redMin?ctx.redMin.get(k):null,fT=rdm&&rdm.falta>0?rdm.falta:0;   // faltante de tiendas para su número base (una sola vez)
-    const ll=!vrOk&&ctx.ventas.MAYOREO&&ctx.ventas.MAYOREO.size&&!P.esProd(d)?P.llenado(sv.s,ctx.ventas.MAYOREO.get(k)||{},cut(ctx.ventas.MF.get(k)),ctx.convMF&&ctx.convMF[k],ctx.invMF.has(k)?ctx.invMF.get(k):null,ctx.mfBase&&ctx.mfBase.has(k)?ctx.mfBase.get(k):null,ref,ctx.primero&&ctx.primero.MF):null;
+    const ll=!vrOk&&ctx.ventas.MAYOREO&&ctx.ventas.MAYOREO.size&&!P.esProd(d)?P.llenado(sv.s,ctx.ventas.MAYOREO.get(k)||{},cut(ctx.ventas.MF.get(k)),1,ctx.invMF.has(k)?ctx.invMF.get(k):null,ctx.mfBase&&ctx.mfBase.has(k)?ctx.mfBase.get(k):null,ref,ctx.primero&&ctx.primero.MF):null;
     if(ll)sv.s=ll.s;
     const ap=P.antPron(sv.s,ref,N,m=>ctx.agot.has('SANVER|'+k+'|'+m)||(ll&&ll.malos.includes(m)),uS,ctx.primero&&ctx.primero.SANVER);
     // Demanda del portal = base recomendada (oct-2026): pronóstico si es temporada, si no antecedente; intermitente = promedio 12 meses
