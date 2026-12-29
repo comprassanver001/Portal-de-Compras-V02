@@ -4,7 +4,7 @@
 // Unidad de cálculo: CAJA. M2 y tarimas salen del embalaje de cada clave.
 (function(G){
 'use strict';
-const X=G.PISOS={version:'1.1'};
+const X=G.PISOS={version:'1.2'};
 const norm=X.norm=s=>String(s==null?'':s).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase().replace(/\s+/g,' ').trim();
 const num=X.num=v=>{if(typeof v==='number')return isFinite(v)?v:0;if(v==null||v==='')return 0;const n=Number(String(v).replace(/[$,\s]/g,''));return isFinite(n)?n:0;};
 const cla=X.clave=v=>{const n=num(v);return n>0&&Number.isInteger(n)?n:null;};
@@ -175,6 +175,15 @@ X.enCamino=(B,reps,fuente,tran)=>{
     if(fuente==='MIXTO'&&R&&R.completo&&!(x[6]&&R.fecha&&x[6]>R.fecha))return;
     const k=B.K.get(x[2]);if(!k)return;pon({c:x[2],cp:k.cp,n:k.n,s:x[3],oc:x[1],fp:x[6],m2:x[4],cj:k.m?x[4]/k.m:0,conf:null},null,pr,'HOJA');});
   return out;};
+
+// ── Existencia de tiendas a cajas ── inv: [{clave, datos:{u, t:{tienda:[existencia,…]}}}]
+// El archivo de Mas Ferre a veces trae la clave en M2 (UNIBASMAY = METRO). También hay claves rotuladas CAJA con la cantidad en M2:
+// se reconocen porque en 3 tiendas o más la cantidad no es entera, pero sí lo es al dividirla entre los M2 por caja.
+X.invTiendas=(inv,B)=>{const M=new Map(),m2=new Set(),dud=new Set(),en=x=>Math.abs(x-Math.round(x))<.011;
+  inv.forEach(r=>{const c=Number(r.clave),k=B.K.get(c),d=r.datos||{},t=d.t||{};if(!k)return;let esM=/^METRO|^M2/.test(norm(d.u));
+    if(!esM&&k.m&&!en(k.m)){let a=0,b=0;Object.keys(t).forEach(s=>{const v=Number(t[s][0])||0;if(v<=0)return;if(en(v))b++;else{const q=v/k.m;if(Math.abs(q-Math.round(q))<Math.max(.011,Math.min(.05,q*.001)))a++;}});if(a>=3&&a>2*b){esM=true;dud.add(c);}}
+    if(esM&&k.m)m2.add(c);const o={};Object.keys(t).forEach(s=>o[s]=(Number(t[s][0])||0)/(esM&&k.m?k.m:1));M.set(c,o);});
+  return{M,m2,dud};};
 
 // ── Meses de inventario ── venta4 = suma de 4 meses (como la hoja: existencia ÷ (venta ÷ 4)); sin venta = null
 X.meses=(cajas,venta4)=>venta4>0?cajas/(venta4/4):null;
