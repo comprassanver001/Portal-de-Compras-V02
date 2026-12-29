@@ -4,7 +4,7 @@
 // Unidad de cálculo: CAJA. M2 y tarimas salen del embalaje de cada clave.
 (function(G){
 'use strict';
-const X=G.PISOS={version:'1.3'};
+const X=G.PISOS={version:'1.4'};
 const norm=X.norm=s=>String(s==null?'':s).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase().replace(/\s+/g,' ').trim();
 const num=X.num=v=>{if(typeof v==='number')return isFinite(v)?v:0;if(v==null||v==='')return 0;const n=Number(String(v).replace(/[$,\s]/g,''));return isFinite(n)?n:0;};
 const cla=X.clave=v=>{const n=num(v);return n>0&&Number.isInteger(n)?n:null;};
@@ -77,23 +77,31 @@ X.zona=(B,z,ex,bo,P,o)=>{
   const nL=Math.ceil(P.lt),nK=Math.ceil(P.lt+P.rp);let cj=0,ck=0;for(let a=1;a<=nK;a++){const q=f[(T+a)%12];if(a<=nL)cj+=q;ck+=q;}
   const filas=B.cat.map(k=>{
     const v=ser.get(k.c),h=[];for(let i=Math.max(0,T-12);i<T;i++)h.push(v[i]/f[i%12]);
-    let fc=0,ss=0;const p=h.findIndex(x=>x>0);
+    let fc=0,ss=0,sg=0;const p=h.findIndex(x=>x>0);
     if(p>=0){let u=h.slice(p);const me=med(u.filter(x=>x>0));u=u.map(x=>Math.min(x,3*me));const n=u.length,nz=[];u.forEach((x,i)=>{if(x>0)nz.push([i+1,x]);});
       if(nz.length){const adi=n/nz.length;let ses=u[0];for(let i=1;i<n;i++)ses+=0.3*(u[i]-ses);
         const iv=nz.map((a,i)=>a[0]-(i?nz[i-1][0]:0));let zh=nz[0][1],ph=iv[0];for(let i=1;i<nz.length;i++){zh+=0.15*(nz[i][1]-zh);ph+=0.15*(iv[i]-ph);}
         const lvl=adi<1.32?ses:(1-0.15/2)*zh/Math.max(ph,adi),b=prom(u),tr=n<6||!b?1:Math.min(1.3,Math.max(0.7,prom(u.slice(-3))/b));
-        fc=lvl*(1+0.5*(tr-1));const sd=n<3?0.5*b:Math.sqrt(u.reduce((a,x)=>a+(x-b)*(x-b),0)/(n-1));
+        fc=lvl*(1+0.5*(tr-1));const sd=n<3?0.5*b:Math.sqrt(u.reduce((a,x)=>a+(x-b)*(x-b),0)/(n-1));sg=P.z*sd*Math.sqrt(P.lt);
         ss=Math.min(rnd(P.z*sd*Math.sqrt(P.lt)*cj/nL),Math.ceil(fc));}}
     const e=ex?rnd(ex.get(k.c)||0):null,q=(bo&&bo.get(k.c))||0,pos=(e||0)+q;let nec=0;
     if(ex&&fc>0&&k.t>0&&!X.FUERA.includes(k.e)&&pos<=fc*cj+ss)nec=Math.max(0,Math.ceil((fc*ck+ss-pos)/k.t));
     const su=(a,b)=>{let q=0;for(let i=Math.max(0,a);i<=b&&i<T;i++)q+=v[i];return q;},u4=su(T-4,T-1);
-    return{k,abc:k.abc&&B.ZS&&B.zonas?k.abc[(B.zonas.find(q=>q.z===z)||{}).s]||'':'',fc,ss,ex:e,bo:q,pos,nec,v,u4:u4/4,ult:v[T-1]||0,an4:u4,pr4:T>=11?su(T-11,T-8):0,u12:su(T-12,T-1),con12:h.filter(x=>x>0).length};});
+    // misma cuenta con otra venta mensual: antecedente (4 meses cerrados) o pronóstico (los 4 meses siguientes, del año anterior)
+    const an4=u4,pr4=T>=11?su(T-11,T-8):0,nueva=T<11||!(su(0,T-8)>0);
+    const cta=d0=>{const d=Math.max(0,d0),s=d>0?Math.min(rnd(sg),Math.ceil(d)):0,ob=d*(P.lt+P.rp)+s,pt=d*P.lt+s;return{d,ss:s,ob,pt,nec:ex&&d>0&&k.t>0&&!X.FUERA.includes(k.e)&&pos<=pt?Math.max(0,Math.ceil((ob-pos)/k.t)):0};};
+    const cb={H:{d:fc,ss,ob:fc*ck+ss,pt:fc*cj+ss,nec},A:cta(an4/4),P:cta(pr4/4)};
+    if(nueva&&an4>0)cb.P=Object.assign({},cb.A,{an:true});   // sin venta el año pasado: se toma el antecedente
+    return{k,cb,abc:k.abc&&B.ZS&&B.zonas?k.abc[(B.zonas.find(q=>q.z===z)||{}).s]||'':'',fc,ss,ob:cb.H.ob,pt:cb.H.pt,ex:e,bo:q,pos,nec,v,u4:u4/4,ult:v[T-1]||0,an4,pr4,u12:su(T-12,T-1),con12:h.filter(x=>x>0).length};});
   return{z,f,cj,ck,filas,T};};
+
+// Con qué venta mensual se calcula la compra: H = cálculo de la hoja, A = antecedente, P = pronóstico
+X.usaBase=(R,b)=>{R.base=R.filas.length&&R.filas[0].cb[b]?b:'H';R.filas.forEach(r=>{const c=r.cb[R.base];r.fc=c.d;r.ss=c.ss;r.ob=c.ob;r.pt=c.pt;r.nec=c.nec;});return R;};
 
 // ── Capacidad y propuesta ── nb(clave) = número base de la sucursal (número, 'B', 'BX', 'P'…)
 X.plan=(R,cap,nb,P)=>{
   P=Object.assign({},X.PARAM,P);let exM=0,boM=0,ve=0;
-  R.filas.forEach(r=>{r.nb=nb(r.k.c);exM+=(r.ex||0)*r.k.m;boM+=r.bo*r.k.m;ve+=Math.min(Math.max(0,r.pos),r.fc*R.cj)*r.k.m;
+  R.filas.forEach(r=>{r.nb=nb(r.k.c);exM+=(r.ex||0)*r.k.m;boM+=r.bo*r.k.m;ve+=Math.min(Math.max(0,r.pos),r.pt-r.ss)*r.k.m;
     r.motivo=!r.nec?'':typeof r.nb==='string'&&r.nb?'Bloqueada en la sucursal ('+r.nb+')':!X.RESURT.includes(r.k.e)?'No resurtible ('+r.k.e+')':'';
     r.pro=r.motivo?0:r.nec;r.dias=r.fc>0?(r.ex||0)/r.fc*30.4:null;r.cabe=0;});
   const libre=cap-exM-boM+ve;let q=Math.max(0,libre);
