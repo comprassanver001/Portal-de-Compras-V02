@@ -311,7 +311,7 @@
     catch(e){CD.tablas=false;$('cd-sql').style.display='block';}
     pintarPeriodicas();
     try{var dd=await sb.from('dias_cargados').select('fecha').order('fecha',{ascending:false}).limit(8);$('cd-fprod').textContent=(dd.data||[]).length?(PRODUCCION?'Últimos días guardados: ':'Días con Excel maestro en producción: ')+dd.data.map(function(x){return String(x.fecha).slice(0,10);}).join(', '):'';}catch(e){}
-    ['SANVER','MAYOREO','MF'].forEach(function(e){sb.from('lab_venta_diaria').select('fecha').eq('empresa',e).order('fecha',{ascending:false}).limit(1).then(function(r){if(r.data&&r.data[0]){CD.vtaUlt[e]=String(r.data[0].fecha).slice(0,10);pintarDiarias();}});});
+    ['SANVER','MAYOREO','MF'].forEach(function(e){sb.from('lab_venta_acum').select('corte').eq('empresa',e).order('corte',{ascending:false}).limit(1).then(function(r){if(r.data&&r.data[0]){CD.vtaUlt[e]=String(r.data[0].corte).slice(0,10);pintarDiarias();}});});
     pintarHistorial();
   };
   // Borra los cortes de acumulado anteriores a los últimos n de la empresa. Supabase entrega máximo 1,000 filas por consulta y un corte
@@ -325,7 +325,8 @@
     var b=0,x;while(b<60&&(x=await ant(c))){var d=await sb.from('lab_venta_acum').delete().eq('empresa',e).eq('corte',x);if(d.error)throw d.error;b++;c=x;}
     return b;
   }
-  // ── Ventas acumuladas del mes: guarda el acumulado, saca la venta del día por diferencia y actualiza el mes en curso del cálculo ──
+  // ── Ventas acumuladas del mes: guarda el acumulado, saca la venta del día por diferencia (SANVER y Mayoreo) y actualiza el mes en curso del cálculo.
+  // Mas Ferre no guarda venta diaria (30-dic-2026): ningún cálculo la usa y su archivo viene a veces en unidad mínima y a veces en básica de venta ──
   async function ventasDelDia(ctx,log){
     var out={},emps=Object.keys(CD.vta);if(!emps.length)return out;
     for(var i=0;i<emps.length;i++){var e=emps[i],v=CD.vta[e];
@@ -335,7 +336,7 @@
       var M=ctx.ventas[e];if(M){M.forEach(function(m){if(m&&m[mes]!=null)delete m[mes];});acum.forEach(function(q,k){var m=M.get(k);if(!m)M.set(k,m={});m[mes]=q;});if(!ctx.ultimo[e]||mes>ctx.ultimo[e])ctx.ultimo[e]=mes;}
       // guardar y diferencia contra el corte anterior
       try{
-        var prevC=(await sb.from('lab_venta_acum').select('corte').eq('empresa',e).lt('corte',v.corte).order('corte',{ascending:false}).limit(1));if(prevC.error)throw prevC.error;
+        var prevC=e==='MF'?{data:[]}:(await sb.from('lab_venta_acum').select('corte').eq('empresa',e).lt('corte',v.corte).order('corte',{ascending:false}).limit(1));if(prevC.error)throw prevC.error;
         var prev=null;if(prevC.data&&prevC.data[0]){var pc=String(prevC.data[0].corte).slice(0,10);var pr=await todo(function(){return sb.from('lab_venta_acum').select('clave,acumulado').eq('empresa',e).eq('corte',pc).order('clave');});prev={corte:pc,acum:new Map(pr.map(function(x){return[Number(x.clave),Number(x.acumulado)];}))};}
         // Guardia: el acumulado del mes no puede bajar ni parecerse más al de la otra empresa (SANVER ↔ Mayoreo)
         if(e!=='MF'){var otra=e==='SANVER'?'MAYOREO':'SANVER',dist=function(A,B){var d=0;A.forEach(function(q,k){d+=Math.abs(q-(B.get(k)||0));});B.forEach(function(q,k){if(!A.has(k))d+=Math.abs(q);});return d;};
@@ -345,16 +346,16 @@
           var tPrev=mismoMes?[...prev.acum.values()].reduce(function(a,b){return a+b;},0):0;
           if(dOtra!=null&&dOwn!=null&&dOtra<dOwn*0.5)throw new Error('el archivo se parece más a la venta de '+(otra==='MAYOREO'?'Mayoreo':'SANVER')+' que a la de '+(e==='MAYOREO'?'Mayoreo':'SANVER')+'. Revisa con «es de …» en la tabla y vuelve a procesar');
           if(mismoMes&&tPrev>0&&v.d.total<tPrev*0.95)throw new Error('el acumulado del mes ('+F(Math.round(v.d.total))+') es menor que el del corte anterior '+prev.corte+' ('+F(Math.round(tPrev))+'); el acumulado no puede bajar. Revisa que sea el archivo correcto');}
-        var dif=C.diferencias(v.corte,acum,prev);o.dia=dif.filas.reduce(function(a,x){return a+x.venta;},0);o.dias=dif.dias;o.desde=dif.desde;o.conVenta=dif.filas.filter(function(x){return x.venta>0;}).length;o.negativas=dif.filas.filter(function(x){return x.venta<0;}).length;
+        var dif=e==='MF'?null:C.diferencias(v.corte,acum,prev);if(dif){o.dia=dif.filas.reduce(function(a,x){return a+x.venta;},0);o.dias=dif.dias;o.desde=dif.desde;o.conVenta=dif.filas.filter(function(x){return x.venta>0;}).length;o.negativas=dif.filas.filter(function(x){return x.venta<0;}).length;}
         var ahora=new Date().toISOString(),r;
         r=await sb.from('lab_venta_acum').delete().eq('empresa',e).eq('corte',v.corte);if(r.error)throw r.error;
         await enLotes('lab_venta_acum',[...acum].map(function(x){return{empresa:e,corte:v.corte,clave:x[0],acumulado:x[1],cargado_en:ahora};}),log);
-        r=await sb.from('lab_venta_diaria').delete().eq('empresa',e).eq('fecha',v.corte);if(r.error)throw r.error;
-        if(dif.filas.length)await enLotes('lab_venta_diaria',dif.filas.map(function(x){return{empresa:e,fecha:v.corte,clave:x.clave,venta:x.venta,dias:x.dias,cargado_en:ahora};}),log);
+        if(dif){r=await sb.from('lab_venta_diaria').delete().eq('empresa',e).eq('fecha',v.corte);if(r.error)throw r.error;}
+        if(dif&&dif.filas.length)await enLotes('lab_venta_diaria',dif.filas.map(function(x){return{empresa:e,fecha:v.corte,clave:x.clave,venta:x.venta,dias:x.dias,cargado_en:ahora};}),log);
         if(e==='MF'&&v.d.suc.length){r=await sb.from('lab_venta_mf_suc').delete().gte('clave',0);if(r.error)throw r.error;
           var g=new Map();v.d.suc.forEach(function(x){var k=x.sucursal+'|'+x.clave,y=g.get(k);if(y)y.acumulado+=x.acumulado;else g.set(k,{sucursal:x.sucursal,clave:x.clave,unidad:x.unidad||null,acumulado:x.acumulado,corte:v.corte});});
           await enLotes('lab_venta_mf_suc',[...g.values()],log);}
-        // se guardan solo los 3 últimos cortes de acumulado (la historia queda en la venta diaria)
+        // se guardan solo los 3 últimos cortes de acumulado (en SANVER y Mayoreo la historia queda en la venta diaria)
         try{var nb=await limpiarCortes(e,3);if(nb)log.msg('   🧹 Ventas '+e+': '+nb+' corte(s) viejos de acumulado borrados (se conservan los 3 últimos).');}
         catch(eb){log.msg('⚠️ Ventas '+e+': sí se guardaron, pero no se borraron los cortes viejos ('+String(eb.message||eb)+'). Se reintenta en la próxima carga.','w');}
         CD.vtaUlt[e]=v.corte;o.guardado=true;
